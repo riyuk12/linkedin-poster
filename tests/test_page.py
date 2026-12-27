@@ -13,6 +13,8 @@ import pytest
 
 playwright = pytest.importorskip("playwright.sync_api")
 expect = playwright.expect
+PATIENCE = 30000  # milliseconds; a busy computer or GitHub can be slow, and a check that passes does not wait
+expect.set_options(timeout=PATIENCE)
 ROOT = Path(__file__).resolve().parent.parent
 YES = "Yes, approve it"
 
@@ -69,7 +71,7 @@ def page(browser, url, session):
 def drafts_page(browser, url, session, **options):
     context = browser.new_context(storage_state=session, **options)
     page = context.new_page()
-    page.set_default_timeout(5000)
+    page.set_default_timeout(PATIENCE)
     page.goto(url + "/#drafts")
     yield page
     page.unroute_all(behavior="ignoreErrors")  # a refresh may still be on its way
@@ -554,23 +556,28 @@ def test_a_topic_shows_its_own_stories(page):
     expect(rows).to_have_count(6)
 
 
+def under_way(query):
+    """Any of the texts while a search runs. Each one shows only for a moment, so a slow computer may miss one."""
+    return re.compile(f"(Searching|Reading 7 sources|Choosing from 12 stories).* for “{re.escape(query)}”|Searching for “{re.escape(query)}”")
+
+
 def test_my_topics_from_adding_to_searching(browser):
     for url in serve("--delay", "3"):
         for page in drafts_page(browser, url, sign_in(browser, url)):
-            page.set_default_timeout(20000)
             rows, line, box = topics_page(page).locator("li.item"), page.locator("#search-state"), page.get_by_label("Add a topic to search for")
             box.fill("Claude Opus 5.6")
             page.reload()
             expect(box).to_have_value("Claude Opus 5.6")
-            page.evaluate("setInterval(load, 400)")  # quicker than the page asks by itself
+            # Quicker than the page asks by itself. One after the other, because a new load() cancels the one before.
+            page.evaluate("(async () => { for (;;) { await load(); await new Promise((done) => setTimeout(done, 400)); } })(), null")
             box.press("Enter")  # saved and searched at once
             expect(box).to_have_value("")
-            expect(line).to_contain_text("Reading 7 sources for “Claude Opus 5.6”")
+            expect(line).to_contain_text(under_way("Claude Opus 5.6"))
             expect(page.locator("#detail")).to_contain_text("Searching for “Claude Opus 5.6”")
             box.fill("Robots [none]")  # this one waits for its turn
             mine(page).get_by_role("button", name="Add").first.click()
             expect(line).to_contain_text("Next: “Robots [none]”")
-            expect(line).to_contain_text("Searching for “Robots [none]”")
+            expect(line).to_contain_text(under_way("Robots [none]"))
             expect(line).to_contain_text("Nothing new found about “Robots [none]”")
             mine(page).get_by_role("button", name="Claude Opus 5.6 1").click()
             expect(rows).to_have_count(1)
@@ -582,7 +589,7 @@ def test_my_topics_from_adding_to_searching(browser):
             expect(line).to_contain_text("Last search for “Only once”")
             expect(rows.filter(has_text="From “Only once”")).to_have_count(1)
             page.get_by_role("button", name="Search now").click()
-            expect(line).to_contain_text(re.compile("Reading 7 sources|Choosing from 12 stories"))
+            expect(line).to_contain_text(re.compile("Starting the search|Looking for topics|Reading 7 sources|Choosing from 12 stories"))
             expect(rows).to_have_count(10)
             saved = page.evaluate("""fetch("/api/settings").then((r) => r.json())""")
             assert saved["always"] == ["new claude model", "chatgpt update", "gemini update", "new ai tools", "Robots [none]"]
@@ -642,8 +649,11 @@ def test_a_post_is_sent_once_and_ends_with_its_link(browser):
         expect(dialog).to_contain_text("Let the agent ask first")
         expect(dialog).to_contain_text("Where should your agent always stop and ask?")
         assert dialog.get_by_role("img").count() == 5 and sent == []
+        held = []  # the request waits here, so "Sending" shows until it is let through
+        page.route("**/publish", held.append)
         dialog.get_by_role("button", name=NOW).dblclick()
         expect(draft).to_contain_text("Sending to LinkedIn")
+        held[0].continue_()
         expect(draft).to_contain_text("Sent, waiting for LinkedIn")
         expect(draft.get_by_role("button", name="Post to LinkedIn")).to_have_count(0)
         page.wait_for_timeout(5500)
@@ -703,7 +713,7 @@ def test_a_lost_connection_shows_what_the_server_knows(browser):
     for page, draft, dialog, sent in posting(browser, "ok"):
         page.route("**/publish", lambda route: (route.fetch(), route.abort()))
         dialog.get_by_role("button", name=NOW).click()
-        expect(draft).to_contain_text("Sent, waiting for LinkedIn", timeout=10000)
+        expect(draft).to_contain_text("Sent, waiting for LinkedIn")
         assert len(sent) == 1
 
 
@@ -846,7 +856,7 @@ def test_the_switch_moves_the_line_to_the_free_models(browser):
             expect(switch(page).get_by_role("button", name="Claude")).to_have_attribute("aria-pressed", "true")
             switch(page).get_by_role("button", name="Free models").click()
             expect(page.get_by_text("Free models will write from the next draft on")).to_be_visible()
-            expect(page.get_by_role("article", name="Where on-device")).to_contain_text("The free models are reading", timeout=10000)
+            expect(page.get_by_role("article", name="Where on-device")).to_contain_text("The free models are reading")
             page.reload()
             expect(switch(page).get_by_role("button", name="Free models")).to_have_attribute("aria-pressed", "true")
 

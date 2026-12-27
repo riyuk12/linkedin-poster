@@ -653,3 +653,11 @@ def test_ci_fails_when_a_test_is_skipped(tmp_path, body):
 
 def test_ci_installs_the_browser_driver():
     assert re.search(r'^  "playwright==[\d.]+",$', (ROOT / "pyproject.toml").read_text(), re.M)
+
+
+def test_both_deploy_roles_may_expand_the_sam_template():
+    """AWS checks this for the role that CloudFormation uses too. Without it the very first deploy fails."""
+    text = (ROOT / "infra" / "bootstrap.yaml").read_text()
+    for start, end in (("  DeployRole:\n", "  CloudFormationRole:\n"), ("  CloudFormationRole:\n", "  AppBoundary:\n")):
+        role = text[text.index(start):text.index(end)]
+        assert "Action: cloudformation:CreateChangeSet" in role and "aws:transform/Serverless-2016-10-31" in role

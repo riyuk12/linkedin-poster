@@ -45,7 +45,10 @@ jobs:
           python -m venv "$RUNNER_TEMP/sam"
           "$RUNNER_TEMP/sam/bin/pip" install --upgrade "pip>=25.1"
           "$RUNNER_TEMP/sam/bin/pip" install --group sam
-          echo "$RUNNER_TEMP/sam/bin" >> "$GITHUB_PATH"
+          # Only these two commands: the whole folder would also put its own python in front of ours.
+          mkdir "$RUNNER_TEMP/bin"
+          ln -s "$RUNNER_TEMP/sam/bin/sam" "$RUNNER_TEMP/sam/bin/cfn-lint" "$RUNNER_TEMP/bin/"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
       - name: Lint
         run: python -m ruff check src tests infra scripts

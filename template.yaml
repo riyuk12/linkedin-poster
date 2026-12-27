@@ -1,0 +1,437 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: LinkedIn poster - worker, page/API, schedules, table and image bucket.
+
+# Launch infra/bootstrap.yaml first: it creates the permissions boundary, the alert topic
+# and the roles used to deploy this stack. The stack must be called "linkedin-poster",
+# because the deploy role may only touch names that start with it.
+
+Parameters:
+  DiscoverHour:
+    Type: Number
+    Default: 6
+    MinValue: 0
+    MaxValue: 23
+    Description: Hour of the daily topic search, in DiscoverTimezone.
+  DiscoverMinute:
+    Type: Number
+    Default: 30
+    MinValue: 0
+    MaxValue: 59
+  DiscoverTimezone:
+    Type: String
+    Default: UTC
+    Description: IANA timezone name, for example Europe/London.
+  DiscoverEnabled:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: Set to false to pause the daily search.
+  DraftModels:
+    Type: String
+    Default: openrouter:z-ai/glm-5.3:free,gemini:gemini-helium,gemini:gemini-3.8-flash
+    Description: Ordered comma list of provider:model used for writing.
+  CheapModels:
+    Type: String
+    Default: gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite,openrouter:z-ai/glm-5.3:free
+    Description: Ordered comma list of provider:model used for scoring and summaries.
+  AgentMode:
+    Type: String
+    Default: claude
+    AllowedValues: [claude, free]
+    Description: >-
+      What is possible, not what is used: the owner chooses the writer on the page. claude offers
+      Claude (in an E2B sandbox) and the free models. free means Claude is not set up: only the
+      free models are offered and no sandbox starts.
+  ClaudeModelResearch:
+    Type: String
+    Default: haiku
+    AllowedPattern: "^[A-Za-z0-9._-]+$"
+    Description: Claude Code model name for the topic search.
+  ClaudeModelDraft:
+    Type: String
+    Default: sonnet
+    AllowedPattern: "^[A-Za-z0-9._-]+$"
+    Description: Claude Code model name for writing.
+  # A sandbox lives 5 minutes longer than its run, and E2B's free plan stops it after 60 minutes.
+  DraftMinutes:
+    Type: Number
+    Default: 30
+    MinValue: 5
+    MaxValue: 55
+    Description: Longest time for one draft or redraft.
+  ResearchMinutes:
+    Type: Number
+    Default: 20
+    MinValue: 5
+    MaxValue: 55
+    Description: Longest time for one topic search.
+  MaxSearches:
+    Type: Number
+    Default: 5
+    MinValue: 1
+    MaxValue: 20
+    Description: Most web searches for one draft.
+  MaxRunsPerDay:
+    Type: Number
+    Default: 15
+    MinValue: 0
+    MaxValue: 50
+    Description: Most sandbox starts in one day (UTC). 0 starts none.
+  WorkerReservedConcurrency:
+    Type: String
+    Default: ""
+    AllowedPattern: "^[0-9]*$"
+    Description: >-
+      Leave empty. New AWS accounts have a low concurrency limit, and AWS refuses any
+      reservation that leaves fewer than 100 unreserved.
+  ApiReservedConcurrency:
+    Type: String
+    Default: ""
+    AllowedPattern: "^[0-9]*$"
+    Description: Leave empty, for the same reason.
+
+Conditions:
+  ScheduleOn: !Equals [!Ref DiscoverEnabled, "true"]
+  ReserveWorker: !Not [!Equals [!Ref WorkerReservedConcurrency, ""]]
+  ReserveApi: !Not [!Equals [!Ref ApiReservedConcurrency, ""]]
+
+Globals:
+  Function:
+    Runtime: python3.13
+    Architectures: [arm64]
+    CodeUri: src/
+    Environment:
+      Variables:
+        TABLE_NAME: !Ref Table
+        BUCKET_NAME: !Ref ImagesBucket
+        PARAM_PREFIX: /linkedin-poster/
+        DRAFT_MODELS: !Ref DraftModels
+        CHEAP_MODELS: !Ref CheapModels
+        AGENT_MODE: !Ref AgentMode
+        CLAUDE_MODEL_RESEARCH: !Ref ClaudeModelResearch
+        CLAUDE_MODEL_DRAFT: !Ref ClaudeModelDraft
+        DRAFT_MINUTES: !Ref DraftMinutes
+        RESEARCH_MINUTES: !Ref ResearchMinutes
+        MAX_SEARCHES: !Ref MaxSearches
+        MAX_RUNS_PER_DAY: !Ref MaxRunsPerDay
+
+Resources:
+  # ---------- data (kept when the stack is deleted) ----------
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PROVISIONED
+      ProvisionedThroughput:
+        # 25 of each are always free per region. While something is being written, one open page reads
+        # about 4 a second (measured with 10 undecided and 10 decided drafts of 16 KB, 60 topics).
+        ReadCapacityUnits: 20
+        # One stored agent result can take up to 300, a line of progress about 4 (at most every 15 seconds).
+        WriteCapacityUnits: 10
+      AttributeDefinitions:
+        - { AttributeName: pk, AttributeType: S }
+        - { AttributeName: sk, AttributeType: S }
+      KeySchema:
+        - { AttributeName: pk, KeyType: HASH }
+        - { AttributeName: sk, KeyType: RANGE }
+      TimeToLiveSpecification:
+        AttributeName: ttl
+        Enabled: true
+
+  ImagesBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      LifecycleConfiguration:
+        Rules:
+          - Id: expire-images
+            Status: Enabled
+            ExpirationInDays: 90
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 1
+
+  # ---------- worker ----------
+  WorkerLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-worker
+      RetentionInDays: 14
+
+  WorkerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AWS::StackName}-app-worker
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/linkedin-poster-boundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: worker
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt WorkerLogs.Arn
+              - Sid: Table
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: !GetAtt Table.Arn
+              - Sid: SaveImages
+                Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub ${ImagesBucket.Arn}/*
+              - Sid: ModelSearchAndAgentKeysOnly
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/openrouter_api_key
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/gemini_api_key
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/tavily_api_key
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/e2b_api_key
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/claude_code_oauth_token
+              - Sid: DecryptThroughSsmOnly
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+                    kms:EncryptionContext:PARAMETER_ARN:
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/openrouter_api_key
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/gemini_api_key
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/tavily_api_key
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/e2b_api_key
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/claude_code_oauth_token
+
+  WorkerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-worker
+      Handler: poster.worker.handler
+      Timeout: 900
+      # For speed, not memory: from 1769 on, Lambda gives a full processor. Drawing 8 slides peaks near 330 MB.
+      MemorySize: 1769
+      Role: !GetAtt WorkerRole.Arn
+      ReservedConcurrentExecutions: !If [ReserveWorker, !Ref WorkerReservedConcurrency, !Ref AWS::NoValue]
+      LoggingConfig:
+        LogGroup: !Ref WorkerLogs
+      Environment:
+        Variables:
+          API_URL: !GetAtt ApiFunctionUrl.FunctionUrl # where a sandbox sends its result
+      EventInvokeConfig:
+        MaximumRetryAttempts: 0
+        MaximumEventAgeInSeconds: 900
+
+  # ---------- page and API ----------
+  ApiLogs:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: !Sub /aws/lambda/${AWS::StackName}-api
+      RetentionInDays: 14
+
+  ApiRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AWS::StackName}-app-api
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/linkedin-poster-boundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: lambda.amazonaws.com }
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: Logs
+                Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ApiLogs.Arn
+              - Sid: Table
+                Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: !GetAtt Table.Arn
+              - Sid: ReadImages
+                Effect: Allow
+                Action: s3:GetObject
+                Resource: !Sub ${ImagesBucket.Arn}/*
+              - Sid: StartWorker
+                Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:${AWS::StackName}-worker
+              # Only this function can post to LinkedIn: the worker and its sandboxes never get the Buffer key.
+              - Sid: LoginAndBufferSecretsOnly
+                Effect: Allow
+                Action: ssm:GetParameter
+                Resource:
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/page_passphrase_hash
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/session_secret
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/buffer_api_key
+                  - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/buffer_channel_id
+              - Sid: DecryptThroughSsmOnly
+                Effect: Allow
+                Action: kms:Decrypt
+                Resource: !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/*
+                Condition:
+                  StringEquals:
+                    kms:ViaService: !Sub ssm.${AWS::Region}.amazonaws.com
+                    kms:EncryptionContext:PARAMETER_ARN:
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/page_passphrase_hash
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/session_secret
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/buffer_api_key
+                      - !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/linkedin-poster/buffer_channel_id
+
+  ApiFunction:
+    Type: AWS::Serverless::Function
+    # Our code only: the public function needs none of the packages in src/requirements.txt.
+    Metadata:
+      BuildMethod: makefile
+      ContextPath: infra
+    Properties:
+      FunctionName: !Sub ${AWS::StackName}-api
+      Handler: poster.api.handler
+      Timeout: 60
+      MemorySize: 256
+      Role: !GetAtt ApiRole.Arn
+      ReservedConcurrentExecutions: !If [ReserveApi, !Ref ApiReservedConcurrency, !Ref AWS::NoValue]
+      LoggingConfig:
+        LogGroup: !Ref ApiLogs
+      Environment:
+        Variables:
+          # The name, not !Ref WorkerFunction: the worker already refers to this function's address,
+          # and CloudFormation refuses two resources that refer to each other.
+          WORKER_FUNCTION_NAME: !Sub ${AWS::StackName}-worker
+      # Public on purpose; the app has its own login. With AuthType NONE, SAM adds BOTH permissions
+      # new URLs need: lambda:InvokeFunctionUrl, and lambda:InvokeFunction limited to calls via the URL.
+      FunctionUrlConfig:
+        AuthType: NONE
+
+  # ---------- schedules: daily topic search, and a check every 30 minutes ----------
+  ScheduleRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub ${AWS::StackName}-app-schedule
+      PermissionsBoundary: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/linkedin-poster-boundary
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      Policies:
+        - PolicyName: start-worker
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !GetAtt WorkerFunction.Arn
+
+  DailySearch:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub ${AWS::StackName}-daily-search
+      Description: Find and rank topics once a day.
+      State: !If [ScheduleOn, ENABLED, DISABLED]
+      ScheduleExpression: !Sub cron(${DiscoverMinute} ${DiscoverHour} * * ? *)
+      ScheduleExpressionTimezone: !Ref DiscoverTimezone
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !GetAtt WorkerFunction.Arn
+        RoleArn: !GetAtt ScheduleRole.Arn
+        Input: '{"action":"discover"}'
+        RetryPolicy:
+          MaximumRetryAttempts: 0
+
+  # Closes runs that never reported back, then starts the next waiting draft. Always on.
+  Tick:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: !Sub ${AWS::StackName}-tick
+      Description: Close expired runs and start the next waiting draft.
+      State: ENABLED
+      ScheduleExpression: rate(30 minutes)
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target:
+        Arn: !GetAtt WorkerFunction.Arn
+        RoleArn: !GetAtt ScheduleRole.Arn
+        Input: '{"action":"tick"}'
+        RetryPolicy:
+          MaximumRetryAttempts: 0
+
+  # ---------- emails about trouble (2 of the 10 always-free alarm metrics) ----------
+  # Handled failures show on the page. This catches what the page cannot show: crashes and timeouts.
+  WorkerErrorsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-worker-errors
+      AlarmDescription: The LinkedIn poster worker crashed or timed out. See its CloudWatch log group.
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref WorkerFunction }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Sub arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:linkedin-poster-alerts
+
+  # The page address is public. One open page makes well under 100 calls in 5 minutes.
+  ApiTrafficAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub ${AWS::StackName}-api-traffic
+      AlarmDescription: Unusually many calls to the LinkedIn poster page. See "Emergency stop" in docs/SETUP.md.
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions:
+        - { Name: FunctionName, Value: !Ref ApiFunction }
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1000
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+      AlarmActions:
+        - !Sub arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:linkedin-poster-alerts
+
+Outputs:
+  PageUrl:
+    Description: Open this address in your browser.
+    Value: !GetAtt ApiFunctionUrl.FunctionUrl
+  TableName:
+    Value: !Ref Table
+  ImagesBucketName:
+    Value: !Ref ImagesBucket

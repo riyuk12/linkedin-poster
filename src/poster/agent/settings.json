@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "defaultMode": "dontAsk",
+    "allow": ["WebSearch", "WebFetch", "Read(//job/**)", "Edit(//job/**)"],
+    "deny": [
+      "WebFetch(domain:api.anthropic.com)",
+      "Read(//proc/**)", "Read(//sys/**)", "Read(//dev/**)", "Read(//run/**)",
+      "Read(//etc/**)", "Read(//root/**)", "Read(//home/**)", "Read(//var/**)", "Read(//tmp/**)",
+      "Read(//job-home/**)",
+      "Edit(//job/.claude/**)"
+    ],
+    "blockReadsOutsideWorkingDirectories": true,
+    "blockWritesOutsideWorkingDirectories": true
+  },
+  "disableAllHooks": true,
+  "disableBundledSkills": true,
+  "disableClaudeAiConnectors": true,
+  "disableSkillShellExecution": true
+}

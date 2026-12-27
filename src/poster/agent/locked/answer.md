@@ -1,0 +1,20 @@
+- pattern: familiar-answer or surprising-number or hidden-cost or before-after
+- hook: text
+- text: text
+- title: text
+- slides (a list):
+  - kind: question or answer or amounts or part or before_after or steps or statement or takeaway
+  - title: text
+  - measure: text
+  - note: text
+  - items (a list):
+    - label: text
+    - value: text
+    - detail: text
+- alt: text
+- worlds (a list): text
+- objects (a list): text
+- claims (a list):
+  - claim: text
+  - url: text
+  - quote: text

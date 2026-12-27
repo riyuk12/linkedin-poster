@@ -4,4 +4,21 @@
 __pycache__/
 *.pyc
 .venv/
+.venv-*/
+.aws-sam/
+.pytest_cache/
+.ruff_cache/
 node_modules/
+.local/
+
+# Local only
+.stable/
+.backups/
+
+# Pictures for looking at while designing; the app does not need them
+docs/design/*.png
+docs/samples/**/*.png
+docs/samples/**/*.pdf
+
+# Working papers from building it: they stay on this computer
+notes/

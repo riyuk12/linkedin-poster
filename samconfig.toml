@@ -1,0 +1,27 @@
+# Settings for `sam`. To change the search time, timezone, models or limits, edit parameter_overrides and push.
+version = 0.1
+
+[default.validate.parameters]
+lint = true
+
+[default.deploy.parameters]
+stack_name = "linkedin-poster"
+s3_prefix = "app"
+capabilities = "CAPABILITY_NAMED_IAM"
+confirm_changeset = false
+fail_on_empty_changeset = false
+parameter_overrides = [
+  "DiscoverHour=7",
+  "DiscoverMinute=0",
+  "DiscoverTimezone=Asia/Kolkata",
+  "DiscoverEnabled=true",
+  "AgentMode=claude", # makes Claude possible; the page decides who writes
+  "ClaudeModelResearch=haiku",
+  "ClaudeModelDraft=sonnet",
+  "DraftMinutes=30",
+  "ResearchMinutes=20",
+  "MaxSearches=5",
+  "MaxRunsPerDay=15",
+  "DraftModels=openrouter:z-ai/glm-5.3:free,gemini:gemini-helium,gemini:gemini-3.8-flash",
+  "CheapModels=gemini:gemini-3.5-flash-lite,gemini:gemini-3.1-flash-lite,openrouter:z-ai/glm-5.3:free",
+]

@@ -1,0 +1,68 @@
+# Exact versions of everything in the worker's package, so a build never changes by itself.
+# We need only pillow and e2b; the rest comes with e2b. boto3 is already in the Lambda runtime.
+# To update, change the versions here and run this from the project folder, then keep these comment lines:
+#   printf 'pillow==13.0.0\ne2b==2.68.1\n' | uv pip compile - --python-version 3.13 \
+#     --python-platform aarch64-manylinux_2_28 --only-binary :all: --no-header -o src/requirements.txt
+anyio==4.16.0
+    # via httpx
+attrs==26.1.0
+    # via e2b
+certifi==2026.11.20
+    # via
+    #   httpcore
+    #   httpx
+connectrpc==0.14.0
+    # via e2b
+e2b==2.68.1
+e2b-dockerfile-utils==0.1.2
+    # via e2b
+h11==0.16.0
+    # via httpcore
+h2==4.4.1
+    # via e2b
+hpack==4.2.0
+    # via h2
+httpcore==1.0.9
+    # via httpx
+httpx==0.29.0
+    # via e2b
+hyperframe==6.2.1
+    # via h2
+idna==3.22
+    # via
+    #   anyio
+    #   httpx
+markdown-it-py==4.4.0
+    # via rich
+mdurl==0.1.2
+    # via markdown-it-py
+opentelemetry-api==1.46.2
+    # via pyqwest
+pillow==13.0.0
+protobuf-py==0.7.0
+    # via
+    #   connectrpc
+    #   e2b
+protobuf-py-ext==0.7.0
+    # via protobuf-py
+protobuf-py-pure==0.7.0
+    # via protobuf-py
+pygments==2.21.1
+    # via rich
+pyqwest==0.15.0
+    # via
+    #   connectrpc
+    #   e2b
+python-dateutil==4.0.0
+    # via e2b
+rich==15.0.0
+    # via e2b
+typing-extensions==4.16.0
+    # via
+    #   anyio
+    #   connectrpc
+    #   e2b
+    #   opentelemetry-api
+    #   protobuf-py-pure
+tzdata==2026.6
+    # via python-dateutil

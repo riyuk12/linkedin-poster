@@ -1,0 +1,166 @@
+# Software CI/CD only. The app itself runs on AWS, never here.
+#
+# This repository, its logs, summaries and build files are PUBLIC. Never print the page address, the AWS account,
+# a role or a bucket. Values in `vars` are shown in the log, values in `secrets` are masked. Only the deploy job
+# uses a secret, and it runs only for `main`. Never use `pull_request_target`: it gives strangers' code our rights.
+name: CI and deploy
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request replaces the older run. Runs on main are never cancelled.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SAM_CLI_TELEMETRY: "0"
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            pyproject.toml
+            src/requirements.txt
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade "pip>=25.1"
+          python -m pip install -r src/requirements.txt --group dev
+          python -m venv "$RUNNER_TEMP/sam"
+          "$RUNNER_TEMP/sam/bin/pip" install --upgrade "pip>=25.1"
+          "$RUNNER_TEMP/sam/bin/pip" install --group sam
+          echo "$RUNNER_TEMP/sam/bin" >> "$GITHUB_PATH"
+
+      - name: Lint
+        run: python -m ruff check src tests infra scripts
+      # Includes the approval rules in real Chrome, which this runner already has.
+      - name: Tests
+        run: python -m pytest -q -p infra.no_skips
+        env:
+          AWS_DEFAULT_REGION: us-east-1
+          AWS_ACCESS_KEY_ID: testing
+          AWS_SECRET_ACCESS_KEY: testing
+      - name: Check the templates
+        run: |
+          sam validate --lint --region us-east-1
+          cfn-lint infra/bootstrap.yaml
+      # pip downloads ready-made arm64 packages, so this works on an x86 machine.
+      - name: Build
+        run: |
+          sam build
+          python infra/check_build.py
+
+      - name: Show the numbers needed for AWS setup
+        env:
+          OWNER: ${{ github.repository_owner }}
+          OWNER_ID: ${{ github.repository_owner_id }}
+          REPO: ${{ github.event.repository.name }}
+          REPO_ID: ${{ github.repository_id }}
+          READY: ${{ vars.AWS_REGION != '' }}
+        run: |
+          {
+            echo "### Values for the AWS bootstrap form"
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| GitHubOwner | \`$OWNER\` |"
+            echo "| GitHubOwnerId | \`$OWNER_ID\` |"
+            echo "| GitHubRepo | \`$REPO\` |"
+            echo "| GitHubRepoId | \`$REPO_ID\` |"
+            if [ "$READY" != true ]; then
+              echo
+              echo "Deploy is skipped until the variable AWS_REGION and the secret AWS_DEPLOY_ROLE_ARN exist. See docs/SETUP.md."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # Anyone can download this for a day. It holds only what is in this repository and its public packages.
+      - name: Keep the tested build for the deploy job
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_REGION != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sam-build
+          path: .aws-sam/build
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_REGION != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Do not add "environment:" here: it changes the identity GitHub sends and AWS would refuse it.
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: deploy-main
+      cancel-in-progress: false
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+    steps:
+      # GitHub masks the whole role by itself, but not the account number inside it.
+      - name: Keep the AWS account out of this public log
+        env:
+          ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        run: |
+          if ! [[ "$ROLE_ARN" =~ ^arn:aws:iam::([0-9]{12}):role/ ]]; then
+            echo "The secret AWS_DEPLOY_ROLE_ARN is missing or is not a role. See step 10 in docs/SETUP.md."
+            exit 1
+          fi
+          echo "::add-mask::${BASH_REMATCH[1]}"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Install SAM
+        run: |
+          python -m pip install --upgrade "pip>=25.1"
+          python -m pip install --group sam
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: sam-build
+          path: .aws-sam/build
+
+      - name: Sign in to AWS (short-lived, no stored keys)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - name: Deploy
+        env:
+          ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+        run: infra/deploy.sh
+
+      - name: Smoke test
+        run: |
+          url="$(aws cloudformation describe-stacks --stack-name linkedin-poster \
+            --query "Stacks[0].Outputs[?OutputKey=='PageUrl'].OutputValue" --output text 2>/dev/null)" ||
+            { echo "Could not read the page address from the stack."; exit 1; }
+          url="${url%/}"
+          echo "::add-mask::$url"
+          infra/smoke_test.sh "$url"
+          {
+            echo "### Deployed"
+            echo "The page answers. Its address is not shown here, because this page is public."
+            echo "To read it: AWS console > CloudFormation > Stacks > linkedin-poster > Outputs > PageUrl."
+          } >> "$GITHUB_STEP_SUMMARY"

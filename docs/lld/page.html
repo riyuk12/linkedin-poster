@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LinkedIn poster: low-level design</title>
+<style>
+*{box-sizing:border-box}html,body{height:100%}body{margin:0;font:15px/1.5 system-ui,sans-serif;color:#1c1917;background:#fafaf9;display:flex;flex-direction:column}
+header{padding:12px 18px;border-bottom:1px solid #d6d3d1;background:#fff;display:flex;gap:8px 20px;align-items:center;flex-wrap:wrap}
+h1{font-size:17px;margin:0}nav{display:flex;gap:4px;flex-wrap:wrap}button{font:inherit;cursor:pointer;border:1px solid #d6d3d1;background:#fff;color:inherit;border-radius:7px;padding:5px 11px}
+button:hover{background:#f5f5f4}button[aria-pressed=true]{background:#1c1917;color:#fff;border-color:#1c1917}button:focus-visible,a:focus-visible{outline:3px solid #2563eb;outline-offset:1px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+#left{display:flex;flex-direction:column;min-height:0;border-right:1px solid #d6d3d1}
+#bar{display:flex;gap:8px;align-items:center;padding:8px 14px;border-bottom:1px solid #e7e5e4}#note{flex:1;color:#57534e;font-size:14px}
+#chart{flex:1;overflow:auto;padding:14px;background:#fff}#chart svg{display:block;max-width:none!important}#chart .node{cursor:pointer}
+#right{display:flex;flex-direction:column;min-height:0}#head{padding:12px 18px;border-bottom:1px solid #e7e5e4;background:#fff;max-height:46%;overflow:auto}
+h2{font:600 18px ui-monospace,Menlo,monospace;margin:0;overflow-wrap:anywhere}#file{color:#57534e;font-size:13px}#doc{margin:6px 0 0}
+.links{margin-top:8px;font-size:13px}.links b{display:inline-block;min-width:74px;font-weight:600}.links a{display:inline-block;margin:2px 4px 2px 0;padding:1px 8px;border-radius:99px;background:#eef2ff;color:#3730a3;font:12.5px ui-monospace,Menlo,monospace;text-decoration:none;cursor:pointer}.links a:hover{background:#c7d2fe}
+pre{flex:1;margin:0;overflow:auto;padding:14px 0;background:#1e1e24;color:#e4e4e7;font:13px/1.6 ui-monospace,Menlo,monospace;tab-size:4}
+pre ol{margin:0;padding:0;list-style:none;min-width:max-content}pre li{display:flex;padding-right:20px}pre li::before{content:attr(data-n);width:52px;flex:none;text-align:right;padding-right:14px;color:#8b8b98;user-select:none}pre li span.t{white-space:pre}
+pre.wrap ol{min-width:0}pre.wrap li span.t{white-space:pre-wrap}
+.k{color:#f0abfc}.s{color:#bef264}.c{color:#a1a1aa;font-style:italic}.n{color:#fdba74}.d{color:#fde047;font-weight:700}
+pre a{color:#7dd3fc;text-decoration:underline;text-underline-offset:3px;cursor:pointer}pre a:hover{color:#fff}pre a.in{color:#fff;background:#b91c1c;border-radius:3px;text-decoration:none;padding:0 2px}
+@media(max-width:860px){main{grid-template-columns:1fr;grid-template-rows:1fr 1fr}#left{border-right:0;border-bottom:2px solid #a8a29e}}
+</style></head><body>
+<header><h1>LinkedIn poster: low-level design</h1><nav id="tabs" aria-label="Diagrams"></nav></header>
+<main><section id="left"><div id="bar"><span id="note"></span><button id="fit">Fit</button><button id="out" aria-label="Smaller">−</button><button id="in" aria-label="Larger">+</button></div><div id="chart"></div></section>
+<section id="right"><div id="head"><div style="display:flex;gap:8px;margin-bottom:8px"><button id="back">← Back</button><button id="prev">Previous box</button><button id="next">Next box</button></div>
+<h2 id="name"></h2><div id="file"></div><p id="doc"></p><div class="links" id="by"></div><div class="links" id="calls"></div></div><pre id="code" tabindex="0"></pre></section></main>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+const D=/*DATA*/null, $=(i)=>document.getElementById(i);
+let view, zoom=1, size=[0,0], cur, past=[];
+mermaid.initialize({startOnLoad:false,theme:"neutral",flowchart:{useMaxWidth:false,nodeSpacing:34,rankSpacing:46},themeVariables:{fontSize:"15px"}});
+const short=(r)=>{const [m,n]=r.split(".");return /^(page|aws|skill)$/.test(m)?D.funcs[r].name:`${m}.${n}`};
+const chip=(r)=>{const a=document.createElement("a");a.textContent=short(r);a.href="#"+r;a.dataset.ref=r;return a};
+function row(el,label,refs){el.replaceChildren();if(!refs.length)return;const b=document.createElement("b");b.textContent=label;el.append(b,...refs.map(chip))}
+// Split painted code into lines without breaking tags that span lines.
+function lines(h){let open=null;return h.replace(/\n$/,"").split("\n").map((l)=>{let s=(open||"")+l;for(const m of l.matchAll(/<(\/?)(span|a)([^>]*)>/g))open=m[1]?null:m[0];return s+(open?(open.startsWith("<a")?"</a>":"</span>"):"")})}
+function show(ref,keep=true,from=null){const f=D.funcs[ref];if(!f)return;if(cur&&keep&&cur!==ref)past.push(cur);cur=ref;
+ $("name").textContent=f.name;$("file").textContent=`${f.file}, line ${f.line}`;$("doc").textContent=f.doc;row($("by"),"Called by",f.by);row($("calls"),"Calls",f.calls);
+ const ol=document.createElement("ol");lines(f.html).forEach((l,i)=>{const li=document.createElement("li");li.dataset.n=f.line+i;const s=document.createElement("span");s.className="t";s.innerHTML=l||" ";li.append(s);ol.append(li)});
+ $("code").className=f.file.endsWith(".md")?"wrap":"";$("code").replaceChildren(ol);$("code").scrollTop=0;$("head").scrollTop=0;
+ for(const a of $("code").querySelectorAll("a")){a.href="#"+a.dataset.ref;if(a.dataset.ref===from)a.classList.add("in")}
+ $("code").querySelector("a.in")?.scrollIntoView({block:"center"});mark();$("back").disabled=!past.length;history.replaceState(null,"","#"+view.key+"/"+ref)}
+function mark(){for(const n of document.querySelectorAll("#chart .node")){const on=view.at[n.dataset.box]===cur;n.classList.toggle("on",on);for(const x of n.querySelectorAll("rect,path,polygon")){x.dataset.was??=x.getAttribute("style")||"";x.setAttribute("style",x.dataset.was);if(on){x.style.setProperty("stroke","#dc2626","important");x.style.setProperty("stroke-width","5px","important")}}if(on)n.scrollIntoView({block:"nearest",inline:"nearest"})}
+ const i=here();$("prev").disabled=i<=0;$("next").disabled=i>=view.order.length-1}
+const here=()=>view.order.findIndex((b)=>view.at[b]===cur);
+const step=(d)=>show(view.at[view.order[Math.max(0,here()+d)]]);
+function scale(){const s=$("chart").querySelector("svg");s.style.width=size[0]*zoom+"px";s.style.height=size[1]*zoom+"px"}
+async function open(key,ref){view=D.views.find((v)=>v.key===key)||D.views[0];for(const b of $("tabs").children)b.setAttribute("aria-pressed",b.dataset.key===view.key);$("note").textContent=view.note;
+ const {svg}=await mermaid.render("m"+Date.now(),view.src);$("chart").innerHTML=svg;const b=$("chart").querySelector("svg").viewBox.baseVal;size=[b.width,b.height];zoom=Math.max(.62,Math.min(1,($("chart").clientWidth-30)/size[0]));scale();
+ for(const n of document.querySelectorAll("#chart .node")){n.dataset.box=n.id.replace(/^.*flowchart-/,"").replace(/-\d+$/,"");n.tabIndex=0;n.setAttribute("role","button");const go=()=>show(view.at[n.dataset.box]);n.onclick=go;n.onkeydown=(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}}
+ show(ref||view.at[view.order[0]],false)}
+for(const v of D.views){const b=document.createElement("button");b.textContent=v.title;b.dataset.key=v.key;b.onclick=()=>{past=[];open(v.key)};$("tabs").append(b)}
+$("right").addEventListener("click",(e)=>{const a=e.target.closest("a[data-ref]");if(a){e.preventDefault();show(a.dataset.ref,true,a.parentElement.id==="by"?cur:null)}});
+$("back").onclick=()=>{const p=past.pop();if(p)show(p,false)};$("prev").onclick=()=>step(-1);$("next").onclick=()=>step(1);
+$("fit").onclick=()=>{zoom=Math.min(($("chart").clientWidth-30)/size[0],($("chart").clientHeight-30)/size[1]);scale()};$("in").onclick=()=>{zoom*=1.2;scale()};$("out").onclick=()=>{zoom/=1.2;scale()};
+const [k,r]=decodeURIComponent(location.hash.slice(1)).split("/");await open(k,D.funcs[r]?r:null);document.body.dataset.ready=1;
+</script></body></html>

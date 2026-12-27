@@ -1,0 +1,1997 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="robots" content="noindex">
+<title>Post desk</title>
+<style>
+/* ==========================================================================
+   Design settings. Change the look here; nothing below repeats these values.
+   light-dark(a, b): a is the light theme, b is the dark theme.
+   ========================================================================== */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces, from the back to the front */
+  --side:    light-dark(#eef0f3, #0a0b0c);   /* navigation */
+  --list:    light-dark(#f7f8fa, #0f1012);   /* list of topics or drafts */
+  --canvas:  light-dark(#fcfcfd, #141517);   /* the open item */
+  --card:    light-dark(#ffffff, #1a1c1f);   /* the post, fields, dialogs */
+  --hover:   light-dark(#eceef2, #17191c);
+  --chosen:  light-dark(#e3e7ec, #202327);   /* selected row */
+
+  /* Text and lines */
+  --text:    light-dark(#1c2026, #e9eaec);
+  --quiet:   light-dark(#5a616b, #9ba0a9);
+  --line:    light-dark(#e2e5ea, #25282c);
+  --edge:    light-dark(#878e99, #6d737d);   /* field and tick-box outlines */
+
+  /* One accent, and three meanings */
+  --accent:     light-dark(#1a6b51, #4dbb92);
+  --accent-ink: light-dark(#ffffff, #06130d);   /* text on the accent */
+  --accent-hi:  light-dark(#155a44, #63cba4);   /* accent, hovered */
+  --bad:     light-dark(#ad281f, #ff958b);
+  --bad-bg:  light-dark(#fcf0ee, #2a1918);
+  --warn:    light-dark(#7a5100, #e8b654);
+  --warn-bg: light-dark(#fcf5e3, #272012);
+
+  /* Type: four sizes */
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --small: .8125rem;
+  --base:  .875rem;
+  --post:  .9375rem;
+  --title: 1.375rem;
+
+  /* Spacing: one scale */
+  --s1: .25rem; --s2: .5rem; --s3: .75rem; --s4: 1rem; --s5: 1.5rem; --s6: 2rem; --s7: 3rem;
+
+  /* Shape, depth and motion */
+  --round: 8px;
+  --round-big: 12px;
+  --control: 2rem;      /* height of buttons; larger on phones, below */
+  --bar: 3.25rem;       /* height of the top bars */
+  --shadow:  0 1px 2px light-dark(rgb(24 32 44 / .06), rgb(0 0 0 / .3)), 0 6px 20px light-dark(rgb(24 32 44 / .05), rgb(0 0 0 / .2));
+  --shadow-big: 0 24px 64px light-dark(rgb(24 32 44 / .22), rgb(0 0 0 / .6));
+  --quick: 130ms ease-out;
+}
+@media (max-width: 47.99rem) {
+  :root { --base: 1rem; --post: 1rem; --title: 1.5rem; --control: 2.75rem; }
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+/* ===================== end of design settings ===================== */
+
+*, ::before, ::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; height: 100%; }
+body { margin: 0; height: 100%; overflow: hidden; background: var(--side); color: var(--text); font: 400 var(--base)/1.5 var(--font); overflow-wrap: anywhere; -webkit-font-smoothing: antialiased; }
+h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
+h1, h2, h3 { font-size: inherit; font-weight: 600; line-height: 1.35; }
+ul { list-style: none; }
+a { color: inherit; }
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+h1:focus, h2:focus { outline: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.icon { flex: none; width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.quiet { color: var(--quiet); }
+.small { font-size: var(--small); }
+.num { font-variant-numeric: tabular-nums; }
+
+/* Buttons and fields */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .375rem; flex: none; min-height: var(--control); padding: 0 var(--s3); border: 1px solid var(--line); border-radius: var(--round); background: var(--card); font-weight: 500; white-space: nowrap; text-decoration: none; transition: background var(--quick), border-color var(--quick), color var(--quick), scale var(--quick); }
+.btn:active { scale: .98; }
+.btn.main { background: var(--accent); border-color: transparent; color: var(--accent-ink); }
+.btn.plain { background: transparent; border-color: transparent; color: var(--quiet); }
+.btn.danger { background: var(--bad); border-color: transparent; color: var(--canvas); }
+.btn.square { width: var(--control); padding: 0; }
+.btn:disabled, .btn:disabled:hover { background: var(--hover); border-color: transparent; color: var(--quiet); opacity: .75; cursor: not-allowed; scale: none; filter: none; }
+label.name { display: block; margin-bottom: .375rem; font-weight: 500; }
+input[type=text], input[type=url], input[type=password], .field { display: block; width: 100%; min-height: calc(var(--control) + .25rem); padding: .4375rem var(--s3); background: var(--card); border: 1px solid var(--edge); border-radius: var(--round); transition: border-color var(--quick); }
+.field { min-height: 5.5rem; resize: vertical; line-height: 1.5; }
+input:focus, .field:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+::placeholder { color: var(--quiet); opacity: 1; }
+.form { display: grid; gap: var(--s4); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); }
+.wrong { color: var(--bad); font-weight: 500; }
+.wrong:empty { display: none; }
+
+/* Frame: navigation, list, open item */
+#app { position: fixed; inset: 0 0 auto; height: var(--seen, 100dvh); display: grid; grid-template: auto minmax(0, 1fr) / 12.5rem 22.5rem minmax(0, 1fr); }
+#problem { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--s3); padding: var(--s2) var(--s4); background: var(--bad-bg); color: var(--bad); font-weight: 500; border-bottom: 1px solid var(--line); }
+#problem p { flex: 1; }
+.side { grid-row: 2; display: flex; flex-direction: column; gap: var(--s1); padding: 0 var(--s2) var(--s3); background: var(--side); border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: var(--s2); height: var(--bar); padding: 0 var(--s2); font-weight: 600; }
+.brand svg { color: var(--accent); width: 1.375rem; height: 1.375rem; }
+.side ul { display: grid; gap: 2px; }
+.side li a, .tool { display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 2rem; padding: 0 var(--s2); border: 0; border-radius: var(--round); background: none; color: var(--quiet); font-weight: 500; text-align: left; text-decoration: none; transition: background var(--quick), color var(--quick); }
+.side li a[aria-current] { background: var(--chosen); color: var(--text); }
+.side li b { margin-left: auto; font-size: var(--small); font-weight: 500; color: var(--quiet); }
+.tools { margin-top: auto; display: grid; gap: 2px; }
+.pane { grid-row: 2; display: flex; flex-direction: column; min-width: 0; background: var(--list); border-right: 1px solid var(--line); }
+.bar { flex: none; display: flex; align-items: center; gap: var(--s2); min-height: var(--bar); padding: 0 var(--s4); border-bottom: 1px solid var(--line); }
+.bar h1, .bar h2 { flex: 1 1 auto; min-width: 0; }
+.gap { flex: 1; }
+.bar .meta { margin: 0; }
+.tip { margin-top: var(--s2); }
+.work > div > .note { margin-bottom: var(--s4); }
+.work > .wrong { grid-column: 1 / -1; }
+.bar h2 { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.hint { flex: none; display: flex; align-items: center; gap: .375rem; padding: var(--s2) var(--s4); border-top: 1px solid var(--line); font-size: var(--small); color: var(--quiet); }
+kbd { min-width: 1.25rem; padding: 0 .3rem; border: 1px solid var(--line); border-radius: 4px; background: var(--card); font: 500 .75rem/1.125rem var(--font); text-align: center; }
+#detail { grid-row: 2; min-width: 0; background: var(--canvas); }
+#detail > article { display: flex; flex-direction: column; height: 100%; }
+#detail > article > .bar { padding: 0 var(--s5); }
+
+/* Lists */
+.group { position: sticky; top: 0; z-index: 2; padding: var(--s3) var(--s4) var(--s1); background: var(--list); font-size: var(--small); font-weight: 500; color: var(--quiet); }
+.item { position: relative; margin: 0 var(--s2); padding: .625rem var(--s2); border-radius: var(--round); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 var(--s3); transition: background var(--quick); }
+.item + .item::before { content: ""; position: absolute; top: -.5px; left: var(--s2); right: var(--s2); height: 1px; background: var(--line); }
+.item:active, .item.on { background: var(--chosen); }
+.item.on::before, .item.on + .item::before { opacity: 0; }
+.item > a { grid-column: 1; font-weight: 600; line-height: 1.35; text-decoration: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.item > a::after { content: ""; position: absolute; inset: 0; border-radius: var(--round); }
+.item > a:focus-visible { outline: none; }
+.item > a:focus-visible::after { outline: 2px solid var(--accent); outline-offset: -2px; }
+.item .line { grid-column: 1; margin-top: 2px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .meta { grid-column: 1; }
+.meta { display: flex; align-items: center; gap: .375rem; margin-top: .25rem; font-size: var(--small); color: var(--quiet); min-width: 0; }
+.meta > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.meta > .kind { flex: none; color: var(--text); }
+.score { grid-column: 2; grid-row: 1; font-size: var(--small); line-height: 1.45; font-weight: 500; color: var(--quiet); }
+.score.high { color: var(--accent); font-weight: 600; }
+.thumb { grid-column: 2; grid-row: 1 / span 3; width: 2.75rem; height: 3.4375rem; border-radius: 5px; background: var(--hover); object-fit: cover; }
+.fast { position: absolute; right: var(--s2); bottom: .4375rem; z-index: 1; display: flex; gap: var(--s1); opacity: 0; transition: opacity var(--quick); }
+.fast .btn { min-height: 1.75rem; padding: 0 var(--s2); font-size: var(--small); }
+.item:focus-within .fast { opacity: 1; }
+@media (hover: hover) { .item:hover .fast { opacity: 1; } }
+@media (hover: none) { .fast { display: none; } }
+.dot { flex: none; width: .4375rem; height: .4375rem; border-radius: 50%; background: var(--accent); }
+.dot.bad { background: var(--bad); }
+.dot.warn { background: var(--warn); }
+.dot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--edge); }
+.dot.busy { flex: none; background: none; border: 1.5px solid var(--edge); border-top-color: var(--accent); width: .75rem; height: .75rem; animation: turn .9s linear infinite; }
+@keyframes turn { to { rotate: 1turn; } }
+.more { margin: var(--s3) var(--s4); }
+.status { display: flex; gap: var(--s2); align-items: center; margin: var(--s3) var(--s4) 0; font-size: var(--small); color: var(--quiet); }
+
+.status .link { white-space: nowrap; }
+.status .dot.busy { align-self: start; margin-top: .2rem; }
+.writer { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s3); margin: var(--s3) var(--s4) 0; }
+.writer .choice { display: flex; padding: 2px; border: 1px solid var(--line); border-radius: var(--round); background: var(--card); }
+.writer .choice .btn { min-height: 1.75rem; border-color: transparent; background: none; color: var(--quiet); font-size: var(--small); }
+.writer .choice .btn[aria-pressed=true] { background: var(--chosen); color: var(--text); }
+.writer p { flex-basis: 100%; }
+#mine { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s2); margin: var(--s3) var(--s4) 0; padding-bottom: var(--s3); border-bottom: 1px solid var(--line); }
+#mine form { display: flex; gap: var(--s2); }
+#mine form input { flex: 1; min-width: 0; width: auto; }
+#mine form .btn { min-height: calc(var(--control) + .25rem); }
+#mine details > * + * { margin-top: var(--s2); }
+#mine summary { font-size: var(--small); }
+.chips { display: flex; flex-wrap: wrap; gap: .375rem; }
+.chips li { display: flex; max-width: 100%; border: 1px solid var(--line); border-radius: 99px; background: var(--card); font-size: var(--small); }
+.chips li.on { background: var(--chosen); border-color: var(--edge); }
+.chips li > span, .chips button { min-height: 1.75rem; padding: 0; border: 0; border-radius: 99px; background: none; }
+.chips li > :first-child { display: flex; align-items: center; gap: .375rem; min-width: 0; padding-left: .625rem; }
+.chips .txt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chips b { font-weight: 500; color: var(--quiet); }
+.chips .drop { flex: none; display: grid; place-items: center; width: 1.75rem; color: var(--quiet); }
+.chips .drop .icon { width: .875rem; height: .875rem; }
+.kinds { display: flex; flex-wrap: wrap; gap: 2px; padding: var(--s2) var(--s4) 0 calc(var(--s4) - .3125rem); }
+.kinds .btn { min-height: 1.75rem; padding: 0 .3125rem; gap: .25rem; border-color: transparent; background: none; color: var(--quiet); font-size: var(--small); }
+.kinds .btn[aria-pressed=true] { background: var(--chosen); color: var(--text); }
+.kinds b { font-weight: 500; color: var(--quiet); }
+
+/* Reading a topic */
+.read { max-width: 41rem; margin: 0 auto; padding: var(--s6) var(--s5) var(--s7); display: grid; gap: var(--s5); }
+.read h2 { font-size: var(--title); line-height: 1.25; letter-spacing: -.015em; text-wrap: balance; }
+.read .lead { margin-top: var(--s3); font-size: 1rem; line-height: 1.6; }
+.read h3, .facts h3 { margin-bottom: var(--s1); }
+.status.bare { margin: var(--s2) 0 0; }
+.read .meta { margin: 0 0 var(--s2); }
+.src { display: grid; }
+.src a, .src > li > span { display: flex; align-items: center; gap: var(--s2); min-height: 2.5rem; padding: var(--s2) 0; line-height: 1.4; border-top: 1px solid var(--line); text-decoration: none; }
+.src a span:first-child { flex: 1; min-width: 0; }
+.src .host { display: block; }
+.src .icon { width: 1rem; height: 1rem; color: var(--quiet); }
+.src li:last-child a { border-bottom: 1px solid var(--line); }
+.log { display: grid; }
+.log > li { display: flex; align-items: baseline; gap: var(--s1) var(--s3); padding: var(--s2) 0; border-top: 1px solid var(--line); line-height: 1.4; }
+.log > li > :first-child { flex: 1; min-width: 0; }
+.log a { text-decoration-color: var(--line); text-underline-offset: .2em; }
+.log .side-note { flex: none; max-width: 45%; font-size: var(--small); color: var(--quiet); text-align: right; }
+.log .side-note.bad { color: var(--bad); }
+.log .side-note.yes { color: var(--accent); font-weight: 600; }
+.pairs { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s1) var(--s4); }
+.pairs dt { color: var(--quiet); }
+.facts details > * + * { margin-top: var(--s2); }
+.head2 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); }
+.link { text-decoration: none; padding: 0; border: 0; background: none; color: var(--accent); font-size: var(--small); font-weight: 500; }
+
+.read.wide { max-width: 48rem; }
+select.field.one { min-height: calc(var(--control) + .25rem); }
+.field.prompt { min-height: min(38rem, 62dvh); font-size: var(--post); line-height: 1.55; }
+.field.prompt + .count { padding: var(--s2) 0 0; }
+pre.prompt { margin: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--round-big); background: var(--card); font: 400 var(--base)/1.55 var(--font); white-space: pre-wrap; }
+.try { display: flex; gap: var(--s2); margin-top: var(--s2); }
+.try select { flex: 1; min-width: 0; min-height: calc(var(--control) + .25rem); }
+
+/* A draft: the post in the middle, details at the side */
+.work { display: grid; grid-template-columns: minmax(0, 35rem) 17.5rem; justify-content: center; gap: var(--s5) var(--s6); padding: var(--s5); }
+.work.solo { grid-template-columns: minmax(0, 35rem); }
+.work > .note { grid-column: 1 / -1; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--round-big); box-shadow: var(--shadow); overflow: hidden; }
+.who { display: flex; align-items: center; gap: .625rem; padding: var(--s4) var(--s4) var(--s1); line-height: 1.3; }
+.face { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--chosen); color: var(--quiet); }
+.words { display: block; width: 100%; margin: 0; padding: var(--s2) var(--s4) var(--s3); border: 0; background: none; font-size: var(--post); line-height: 1.5; white-space: pre-wrap; }
+textarea.words { resize: none; overflow: hidden; field-sizing: content; }
+textarea.words:focus { outline: none; background: none; }
+.card:has(textarea.words:focus) { border-color: var(--accent); }
+.slide { display: block; width: 100%; height: auto; aspect-ratio: 1080 / 1350; background: var(--hover); }
+.strip { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.strip::-webkit-scrollbar { display: none; }
+.strip > li { flex: 0 0 100%; scroll-snap-align: start; scroll-snap-stop: always; }
+.strip:focus-visible { outline-offset: -2px; }
+.turn { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); padding: var(--s2); border-top: 1px solid var(--line); }
+.all { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); padding: var(--s2); border-top: 1px solid var(--line); }
+.all .slide { border-radius: 5px; }
+.about { padding: 0 var(--s4) var(--s3); font-size: var(--small); color: var(--quiet); }
+.about .link { vertical-align: baseline; }
+.dots { position: relative; padding: 0; border: 0; background: none; color: var(--quiet); font-size: inherit; }
+.dots::after { content: ""; position: absolute; inset: -.75rem; }   /* easier to tap */
+mark { background: var(--warn-bg); color: inherit; box-shadow: 0 1.5px 0 var(--warn); }
+.unproven { display: grid; gap: var(--s2); margin-top: var(--s2); padding: var(--s3); border-radius: var(--round); background: var(--warn-bg); }
+.facts h4 { margin: 0; font-size: var(--small); font-weight: 600; color: var(--quiet); }
+.unproven h4 { margin: 0; font-size: inherit; font-weight: 600; color: var(--warn); }
+.count { padding: 0 var(--s4) var(--s3); font-size: var(--small); color: var(--quiet); }
+.count + .count { margin-top: calc(-1 * var(--s2)); }
+.count.over { color: var(--bad); font-weight: 600; }
+.count.long { color: var(--warn); font-weight: 500; }
+.none { display: grid; justify-items: center; gap: var(--s3); padding: var(--s6) var(--s4); background: var(--hover); color: var(--quiet); text-align: center; }
+.facts { display: grid; gap: var(--s5); align-content: start; }
+.facts .tail { margin-top: var(--s1); }
+.facts .check { display: grid; grid-template-columns: 1.125rem minmax(0, 1fr); gap: 0 .625rem; padding: var(--s2) 0; }
+.check input { width: 1.125rem; height: 1.125rem; margin: .1rem 0 0; accent-color: var(--accent); }
+.check label { cursor: pointer; }
+.check input:checked + label { color: var(--quiet); }
+.proof { grid-column: 2; display: grid; justify-items: start; gap: var(--s1); margin-top: var(--s1); font-size: var(--small); color: var(--quiet); }
+.proof q { padding-left: var(--s2); border-left: 2px solid var(--line); }
+.proof a { text-underline-offset: .2em; }
+.doubt { display: flex; align-items: center; gap: .375rem; color: var(--warn); font-weight: 500; }
+.doubt.bad { color: var(--bad); }
+.doubt .icon { width: 1rem; height: 1rem; }
+.made li { display: grid; grid-template-columns: 4.25rem minmax(0, 1fr); gap: var(--s2); padding: var(--s1) 0; font-size: var(--small); }
+.made time { color: var(--quiet); }
+.steps { display: grid; gap: var(--s3); margin: var(--s2) 0 0; padding: 0; list-style: none; counter-reset: step; }
+.steps > li { counter-increment: step; display: grid; grid-template-columns: 1.25rem minmax(0, 1fr); align-items: baseline; gap: var(--s1) var(--s2); }
+.steps > li::before { content: counter(step); font-weight: 600; color: var(--quiet); }
+.steps > li > * { grid-column: 2; }
+.steps > li > :first-child { grid-row: 1; }
+.steps .row { margin-top: 0; }
+details summary { cursor: pointer; color: var(--quiet); }
+details .row { margin-top: var(--s2); }
+.tag { margin-right: var(--s2); flex: none; display: inline-flex; align-items: center; gap: .375rem; font-size: var(--small); color: var(--quiet); white-space: nowrap; }
+
+/* Messages inside an item */
+.note { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s1) var(--s3); padding: var(--s4); border-radius: var(--round-big); background: var(--hover); }
+.note > .icon { margin-top: .1rem; }
+.note > * { grid-column: 2; }
+.note > .icon { grid-column: 1; grid-row: 1; }
+.note > .dot.busy { width: 1rem; height: 1rem; border-width: 2px; }
+.note .row { margin-top: var(--s2); }
+.note.bad { background: var(--bad-bg); }
+.note.bad > .icon, .note.bad h3 { color: var(--bad); }
+.note.warn { background: var(--warn-bg); }
+.note.warn > .icon, .note.warn h3 { color: var(--warn); }
+.blank { display: grid; place-content: center; justify-items: center; gap: var(--s2); height: 100%; min-height: 16rem; padding: var(--s6) var(--s5); text-align: center; color: var(--quiet); }
+.blank h2, .blank h3 { color: var(--text); }
+.blank p { max-width: 22rem; }
+.blank > .icon { width: 1.75rem; height: 1.75rem; margin-bottom: var(--s1); }
+.blank .btn { margin-top: var(--s2); }
+.bone { border-radius: 5px; background: var(--chosen); height: .75rem; animation: breathe 1.4s ease-in-out infinite alternate; }
+.bones { display: grid; gap: .625rem; padding: var(--s4); }
+.w9 { width: 92%; } .w7 { width: 72%; } .w5 { width: 48%; } .w3 { width: 28%; }
+.tall { height: 14rem; border-radius: var(--round); margin-top: var(--s2); }
+@keyframes breathe { to { opacity: .45; } }
+
+/* Dialogs */
+dialog { width: min(27rem, calc(100vw - 2rem)); max-width: none; max-height: calc(100dvh - 2rem); margin: auto; padding: var(--s5); border: 1px solid var(--line); border-radius: var(--round-big); background: var(--card); color: var(--text); box-shadow: var(--shadow-big); overflow: auto; }
+dialog::backdrop { background: light-dark(rgb(28 32 38 / .35), rgb(0 0 0 / .65)); }
+dialog[open] { animation: rise 170ms ease-out; }
+dialog[open]::backdrop { animation: fade 170ms ease-out; }
+@keyframes rise { from { opacity: 0; translate: 0 10px; } }
+@keyframes fade { from { opacity: 0; } }
+dialog h2 { font-size: 1.125rem; letter-spacing: -.01em; }
+dialog .row { justify-content: flex-end; }
+dialog.post { width: min(58rem, calc(100vw - 2rem)); padding: 0; overflow: hidden; }
+.last { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; height: min(46rem, calc(100dvh - 2rem)); }
+.last .view { overflow: auto; padding: var(--s5); background: var(--list); border-right: 1px solid var(--line); }
+.last .view .card { max-width: 32rem; margin: 0 auto; }
+.last .ask { display: flex; flex-direction: column; gap: var(--s4); padding: var(--s5); overflow: auto; }
+.last .do { margin-top: var(--s2); display: grid; gap: var(--s2); }
+.last .do .btn { min-height: 2.75rem; }
+.glance { display: none; }
+.points { display: grid; gap: var(--s3); }
+.points li { display: grid; grid-template-columns: 1.125rem minmax(0, 1fr); gap: .625rem; }
+.points .bare { display: block; }
+.points .icon { margin-top: .1rem; color: var(--quiet); }
+.points .warn .icon { color: var(--warn); }
+
+#toast { position: fixed; z-index: 9; bottom: var(--s5); left: 0; right: 0; display: grid; justify-items: center; pointer-events: none; }
+#toast p { max-width: calc(100vw - 2rem); padding: .625rem var(--s4); border-radius: var(--round); background: var(--text); color: var(--canvas); font-weight: 500; box-shadow: var(--shadow-big); animation: rise 170ms ease-out; }
+
+#login { display: grid; place-content: center; height: 100%; padding: var(--s4); background: var(--list); }
+#login form { width: min(20rem, calc(100vw - 2rem)); display: grid; gap: var(--s4); }
+#login .brand { height: auto; padding: 0; font-size: var(--title); letter-spacing: -.015em; }
+#login .brand svg { width: 2rem; height: 2rem; }
+#login .btn { min-height: 2.75rem; }
+
+/* Hover, only where there is a real pointer, so nothing stays shaded after a tap */
+@media (hover: hover) {
+  .btn:hover { background: var(--hover); border-color: var(--edge); }
+  .btn.main:hover { background: var(--accent-hi); border-color: transparent; }
+  .btn.plain:hover { background: var(--hover); border-color: transparent; color: var(--text); }
+  .btn.danger:hover { background: var(--bad); border-color: transparent; filter: brightness(1.08); }
+  .chips button:hover { color: var(--accent); }
+  .side li a:not([aria-current]):hover, .tool:hover { background: var(--hover); color: var(--text); }
+  .item:not(.on):hover { background: var(--hover); }
+  .item:hover::before, .item:hover + .item::before { opacity: 0; }
+  .dots:hover { color: var(--text); }
+  .link:hover { text-decoration: underline; text-underline-offset: .2em; }
+  textarea.words:hover { background: color-mix(in srgb, var(--hover) 45%, transparent); }
+  .check a:hover { color: var(--text); }
+  .log a:hover { color: var(--accent); }
+  .src a:hover { color: var(--accent); }
+}
+
+/* Medium windows: icons only at the side, facts below the post */
+@media (max-width: 79.99rem) {
+  #app { grid-template-columns: 3.5rem 19rem minmax(0, 1fr); }
+  .side .word, .side li b { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .side li a, .tool, .brand { justify-content: center; padding: 0; }
+  .work { grid-template-columns: minmax(0, 35rem); }
+}
+
+/* An empty list says so in the open area; on phones, in the list itself */
+@media (max-width: 63.99rem) { .bar > .tag { display: none; } }
+@media (min-width: 48rem) { .nothing { display: none; } }
+.pane:has(.nothing) .hint { visibility: hidden; }
+
+/* Phones: one thing at a time */
+.back, .tabs, .jump { display: none; }
+@media (max-width: 47.99rem) {
+  #app { display: flex; flex-direction: column; }
+  .side, .hint { display: none; }
+  .pane, #detail { flex: 1; min-height: 0; border: 0; }
+  #app:not(.open) #detail, #app.open .pane, #app.open .tabs { display: none; }
+  #app.open #detail { animation: slide 180ms ease-out; }
+  @keyframes slide { from { opacity: 0; translate: 16px 0; } }
+  .bar { padding: env(safe-area-inset-top) var(--s4) 0; }
+  .pane .bar { min-height: 4rem; border: 0; }
+  .pane h1 { font-size: var(--title); letter-spacing: -.015em; }
+  #detail > article > .bar { padding: env(safe-area-inset-top) var(--s2) 0; }
+  .back { display: inline-flex; }
+  .item { padding: .75rem var(--s2); }
+  .tabs { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); padding-bottom: env(safe-area-inset-bottom); background: var(--list); border-top: 1px solid var(--line); }
+  .tabs a, .tabs button { display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 3.25rem; padding: 0; border: 0; background: none; color: var(--quiet); font-size: .75rem; font-weight: 500; text-decoration: none; }
+  .tabs a[aria-current] { color: var(--accent); }
+  .tabs .icon { width: 1.375rem; height: 1.375rem; }
+  .read { padding: var(--s4) var(--s4) var(--s6); }
+  .work { padding: var(--s3) var(--s3) var(--s6); gap: var(--s5); }
+  .facts { padding: 0 var(--s1); }
+  .check a { margin: -.25rem 0; }
+  details summary { padding: .75rem 0; }
+  .check a, .link { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  .kinds .btn, .writer .choice .btn { min-height: 2.75rem; }
+  .chips li > span, .chips button { min-height: 2.75rem; }
+  .chips .drop { width: 2.5rem; }
+  .log a { display: inline-block; padding: var(--s1) 0; }
+  .src a { min-height: 2.75rem; }
+  .jump { display: inline-flex; }
+  /* The actions of the open item move to a bar at the bottom */
+    .acts { position: absolute; left: 0; right: 0; bottom: 0; z-index: 4; padding: var(--s2) var(--s3) calc(var(--s2) + env(safe-area-inset-bottom)); background: var(--canvas); border-top: 1px solid var(--line); flex-wrap: nowrap; }
+  .acts .btn { flex: 1 1 auto; }
+  .acts .btn.main { flex-grow: 3; }
+  .acts.dirty .approve { display: none; }
+  #detail { position: relative; }
+  #detail:has(.acts) .scroll { margin-bottom: calc(3.75rem + env(safe-area-inset-bottom)); }
+  .note .btn { flex: 1 1 auto; }
+  .note .steps .btn, .note details .btn { flex: 0 1 auto; }
+  #toast { bottom: calc(4.5rem + env(safe-area-inset-bottom)); padding: 0 var(--s4); }
+  dialog { margin: auto 0 0; width: 100vw; border-radius: 16px 16px 0 0; border-width: 1px 0 0; padding-bottom: calc(var(--s5) + env(safe-area-inset-bottom)); }
+  dialog .row .btn { flex: 1; }
+  dialog.post { width: 100vw; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
+  .last { display: block; height: 100%; overflow: auto; }
+  .last .view { overflow: visible; border: 0; padding: var(--s4) var(--s3); }
+  .last .ask { display: contents; }
+  .last .ask > * { margin: var(--s4) var(--s4) 0; }
+  .last .ask > .do { position: sticky; bottom: 0; margin: var(--s4) 0 0; padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--line); }
+  .last { display: flex; flex-direction: column; }
+  .last > *, .last .ask > * { flex: none; }
+  .glance { display: flex; align-items: center; gap: var(--s3); }
+  .last .ask > h2 { order: -2; padding-top: env(safe-area-inset-top); }
+  .last .ask > .as { order: -1; margin: 0 var(--s4) var(--s4); }
+  .last .ask > .goes { order: -1; margin: var(--s2) var(--s4) var(--s4); }
+}
+.acts { flex-wrap: nowrap; }
+.acts:not(.dirty) .edit, .acts.dirty .other { display: none; }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after, ::backdrop { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+<section id="login" hidden>
+  <form id="login-form">
+    <h1 class="brand" data-icon="logo">Post desk</h1>
+    <p id="login-why" class="quiet">Sign in to choose topics and approve posts.</p>
+    <input type="text" name="username" value="owner" autocomplete="username" hidden>
+    <div>
+      <label class="name" for="passphrase">Passphrase</label>
+      <input type="password" id="passphrase" autocomplete="current-password" required aria-describedby="login-error">
+    </div>
+    <p id="login-error" class="wrong" role="alert"></p>
+    <button class="btn main" type="submit">Sign in</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <div id="problem" role="alert" hidden></div>
+  <nav class="side" aria-label="Main">
+    <p class="brand" data-icon="logo"><span class="word">Post desk</span></p>
+    <ul>
+      <li><a href="#topics" data-icon="topics" title="Topics"><span class="word">Topics</span><b class="num" data-count="topics"></b></a></li>
+      <li><a href="#drafts" data-icon="drafts" title="Drafts"><span class="word">Drafts</span><b class="num" data-count="drafts"></b></a></li>
+      <li><a href="#history" data-icon="history" title="History"><span class="word">History</span></a></li>
+      <li><a href="#prompt" data-icon="tune" title="Writing prompt"><span class="word">Writing prompt</span></a></li>
+    </ul>
+    <div class="tools">
+      <button class="tool" type="button" data-do="theme"></button>
+      <button class="tool" type="button" data-do="logout" data-icon="leave" title="Sign out"><span class="word">Sign out</span></button>
+    </div>
+  </nav>
+  <section class="pane" aria-labelledby="heading">
+    <div class="bar" id="list-bar"><h1 id="heading" tabindex="-1"></h1></div>
+    <div class="scroll" id="list-scroll">
+      <div id="writer"></div>
+      <section id="mine" aria-labelledby="mine-title" hidden>
+        <h2 id="mine-title" tabindex="-1">My topics</h2>
+        <ul class="chips" id="always-list"></ul>
+        <form id="always-form">
+          <label class="sr" for="always-new">Add a topic to search for, such as a product name</label>
+          <input type="text" id="always-new" maxlength="200" autocomplete="off" placeholder="Add a topic, e.g. Claude Opus 5.6">
+          <button class="btn" type="submit">Add</button>
+        </form>
+        <p id="once" hidden><button class="link" type="button">Search once without saving</button></p>
+        <p id="mine-error" class="wrong small" role="alert"></p>
+        <details>
+          <summary id="skip-title">Skip list</summary>
+          <ul class="chips" id="skip-list"></ul>
+          <form id="skip-form">
+            <label class="sr" for="skip-new">Add something to skip</label>
+            <input type="text" id="skip-new" maxlength="100" autocomplete="off" placeholder="Add something to skip">
+            <button class="btn" type="submit">Add</button>
+          </form>
+        </details>
+      </section>
+      <div id="search-state" role="status"></div>
+      <div id="kinds"></div>
+      <ul id="list"></ul>
+    </div>
+    <p class="hint"><kbd>J</kbd><kbd>K</kbd> to move through the list</p>
+  </section>
+  <main id="detail"></main>
+  <nav class="tabs" aria-label="Main">
+    <a href="#topics" data-icon="topics"><span>Topics <b class="num" data-count="topics"></b></span></a>
+    <a href="#drafts" data-icon="drafts"><span>Drafts <b class="num" data-count="drafts"></b></span></a>
+    <a href="#history" data-icon="history">History</a>
+    <button type="button" data-do="menu" data-icon="menu">More</button>
+  </nav>
+</div>
+
+<dialog id="dialog" aria-labelledby="dialog-title"></dialog>
+<div id="toast" role="status"></div>
+
+<script>
+"use strict";
+const MAX = 3000, HOOK = 140, HOOK_LINES = 3, LINKS_LAST = 40 * 60000, SEARCH_START = 90;
+const VIEWS = { topics: "Topics", drafts: "Drafts", history: "History", prompt: "Writing prompt" };
+const KINDS = { release: ["Release", "Releases"], news: ["News", "News"], how_to: ["How to", "How to"], research: ["Research", "Research"] };   // topic kind -> [label, filter]
+const LINKEDIN = "https://www.linkedin.com/feed/", BUFFER = "https://publish.buffer.com/";
+const $ = (id) => document.getElementById(id);
+
+/* --- Building blocks --- */
+/* Strings always become text nodes, never HTML. */
+function h(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  node.append(...children.flat(Infinity).filter((c) => c || c === 0).map((c) => (c instanceof Node ? c : String(c))));
+  return node;
+}
+const ICONS = {   // drawn on a 20 by 20 grid
+  logo: ["M5 2.5h10A2.5 2.5 0 0 1 17.5 5v10a2.5 2.5 0 0 1-2.5 2.5H5A2.5 2.5 0 0 1 2.5 15V5A2.5 2.5 0 0 1 5 2.5Z", "M6 7h8M6 10.2h4", "m9.6 13.4 1.7 1.6 3-3.6"],
+  topics: ["M3 4.5h10.5v10a1.5 1.5 0 0 1-1.5 1.5H4.500A1.5 1.5 0 0 1 3 14.500Z", "M13.5 8H17v6.500a1.5 1.5 0 0 1-3 0", "M5.8 7.500h5M5.8 10.300h5M5.8 13h2.8"],
+  drafts: ["m4 13.3 8.8-8.800a1.7 1.7 0 0 1 2.4 0l.3.3a1.7 1.7 0 0 1 0 2.400L6.7 16H4Z", "m11.5 5.8 2.7 2.7"],
+  history: ["M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14Z", "M10 6.500V10l2.4 1.6"],
+  menu: ["M4.5 9.4a.6.6 0 1 1 0 1.2.6.6 0 0 1 0-1.2ZM10 9.4a.6.6 0 1 1 0 1.2.6.6 0 0 1 0-1.2ZM15.5 9.4a.6.6 0 1 1 0 1.2.6.6 0 0 1 0-1.2Z"],
+  search: ["M9 3.500a5.5 5.5 0 1 1 0 11 5.5 5.5 0 0 1 0-11Z", "m13 13 3.5 3.5"],
+  plus: ["M10 4.500v11M4.5 10h11"],
+  back: ["m12 4.5-5.5 5.5 5.5 5.5"],
+  next: ["m8 4.5 5.5 5.5-5.5 5.5"],
+  out: ["M8 5H5.500A1.5 1.5 0 0 0 4 6.500v8A1.5 1.5 0 0 0 5.5 16h8a1.5 1.5 0 0 0 1.5-1.500V12", "M11.5 4H16v4.500M16 4l-7 7"],
+  leave: ["M8 4H5.500A1.5 1.5 0 0 0 4 5.500v9A1.5 1.5 0 0 0 5.5 16H8", "M12.5 6.5 16 10l-3.5 3.500M16 10H8.5"],
+  light: ["M10 7a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z", "M10 2.500V4M10 16v1.500M2.5 10H4M16 10h1.500M4.7 4.700l1 1M14.3 14.300l1 1M15.3 4.700l-1 1M5.7 14.300l-1 1"],
+  dark: ["M16.5 11.800A6.8 6.8 0 1 1 8.2 3.500a5.4 5.4 0 0 0 8.3 8.300Z"],
+  auto: ["M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14Z", "M10 3v14M10 6.500h5.600M10 10h7M10 13.500h5.6"],
+  stop: ["M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14Z", "m7.7 7.7 4.6 4.600M12.3 7.700l-4.6 4.6"],
+  ask: ["M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14Z", "M8 8.200a2 2 0 1 1 2.9 1.800c-.6.3-.9.7-.9 1.300M10 13.600h.01"],
+  warn: ["M10 3.5 17 16H3Z", "M10 8.300v3.400M10 13.800h.01"],
+  check: ["M10 3a7 7 0 1 1 0 14 7 7 0 0 1 0-14Z", "m7 10.2 2.1 2 3.9-4.3"],
+  image: ["M4.5 3.500h11A1.5 1.5 0 0 1 17 5v10a1.5 1.5 0 0 1-1.5 1.500h-11A1.5 1.5 0 0 1 3 15V5a1.5 1.5 0 0 1 1.5-1.500Z", "M7 7h.01M3.5 14l4-4 3 3 2-2 4 4"],
+  person: ["M10 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z", "M4.5 16.500c.5-2.7 2.7-4 5.5-4s5 1.3 5.5 4"],
+  copy: ["M8.5 7h6A1.5 1.5 0 0 1 16 8.500v6a1.5 1.5 0 0 1-1.500 1.500h-6A1.5 1.5 0 0 1 7 14.500v-6A1.5 1.5 0 0 1 8.500 7Z", "M4.500 13A1.5 1.5 0 0 1 4 12V5.500A1.5 1.5 0 0 1 5.500 4H12a1.5 1.5 0 0 1 1 .5"],
+  tune: ["M3.500 6.500h7M14.500 6.500h2M3.500 13.500h2M9.500 13.500h7", "M12.500 4.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM7.500 11.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"],
+  cross: ["m5 5 10 10M15 5 5 15"],
+  save: ["M10 3.500v9M6.300 9l3.700 3.700L13.700 9", "M4 16.500h12"],
+};
+function icon(name) {
+  const NS = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(NS, "svg");
+  svg.setAttribute("viewBox", "0 0 20 20");
+  svg.setAttribute("class", "icon");
+  svg.setAttribute("aria-hidden", "true");
+  for (const d of ICONS[name]) { const path = document.createElementNS(NS, "path"); path.setAttribute("d", d); svg.append(path); }
+  return svg;
+}
+const button = (label, onclick, kind = "", props = {}) => h("button", { type: "button", class: "btn " + kind, onclick, ...props }, label);
+
+function safeUrl(value) {
+  try { const url = new URL(value); return url.protocol === "https:" || url.protocol === "http:" ? url : null; } catch { return null; }
+}
+const host = (url) => url.hostname.replace(/^www\./, "");
+const newTab = () => h("span", { class: "sr" }, " (opens in a new tab)");
+function link(value, label, props = {}) {
+  const url = safeUrl(value);
+  if (!url) return label ? h("span", {}, label) : null;
+  return h("a", { href: url.href, target: "_blank", rel: "noopener noreferrer", ...props }, label || host(url), newTab());
+}
+function sourceList(list) {
+  return h("ul", { class: "src" }, list.map((s) => {
+    const url = safeUrl(s.url);
+    const title = s.title && s.title !== s.url ? s.title : url ? host(url) : s.title;
+    return h("li", {}, url ? h("a", { href: url.href, target: "_blank", rel: "noopener noreferrer" }, h("span", {}, title, title !== host(url) && h("span", { class: "quiet small host" }, host(url))), newTab(), icon("out")) : h("span", {}, title));
+  }));
+}
+const dots = (...parts) => parts.flat().filter(Boolean).map((p, i) => [i > 0 && h("span", { "aria-hidden": "true" }, "·"), p instanceof Node ? p : h("span", {}, p)]);
+
+/* --- Data that outlives a reload: unsaved edits, ticks, typed text and the theme --- */
+const kept = {
+  read(key, from = sessionStorage) { try { return JSON.parse(from.getItem(key)); } catch { return null; } },
+  write(key, value, to = sessionStorage) { try { value === null ? to.removeItem(key) : to.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } },
+};
+const edits = kept.read("edits") || {};   // draft id -> {text, version, base: the text it started from}
+const ticks = kept.read("ticks") || {};   // draft id -> {claim: true}
+const typed = kept.read("typed") || {};   // name -> text typed but not sent yet
+const saveEdits = () => kept.write("edits", edits);
+const seen = kept.read("seen") || {};     // draft id -> {slides, at: [slide numbers looked at]}
+const saveTicks = () => kept.write("ticks", ticks);
+function setTyped(name, value) { if (value) typed[name] = value; else delete typed[name]; kept.write("typed", typed); }
+const remember = (name, field) => { field.value = typed[name] || ""; field.addEventListener("input", () => setTyped(name, field.value)); return field; };
+
+const systemDark = matchMedia("(prefers-color-scheme: dark)"), phone = matchMedia("(max-width: 47.99rem)");
+let theme = ["light", "dark"].includes(kept.read("theme", localStorage)) ? kept.read("theme", localStorage) : "auto";
+const THEMES = { auto: "Automatic", light: "Light", dark: "Dark" };
+function setTheme(next) {
+  theme = next;
+  kept.write("theme", next === "auto" ? null : next, localStorage);
+  if (next === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
+  const tool = document.querySelector("[data-do=theme]");
+  tool.replaceChildren(icon(next), h("span", { class: "word" }, THEMES[next] + " theme"));
+  tool.title = "Theme: " + THEMES[next] + ". Click to change.";
+}
+/* The first click always changes something you can see: away from the system's theme, back, then automatic. */
+function nextTheme() {
+  const system = systemDark.matches ? "dark" : "light", other = system === "dark" ? "light" : "dark";
+  setTheme({ auto: other, [other]: system, [system]: "auto" }[theme]);
+}
+
+const state = { topics: null, drafts: null, hold: null, settings: null, skew: 0, search: kept.read("search"), latest: undefined, prompt: null, olds: {}, queue: kept.read("queue") || [], kind: "", mine: "", older: false, failed: false };
+const ui = {};                            // item id -> {busy, error}
+const uiOf = (id) => (ui[id] ||= {});
+
+/* --- Server --- */
+class Expired extends Error {}
+class Conflict extends Error {}
+async function api(method, path, body) {
+  let response;
+  try {
+    response = await fetch(path, {
+      method, credentials: "same-origin", cache: "no-store",
+      headers: { "X-Requested-With": "poster", ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  } catch { throw new Error("No connection to the server. Check your network and try again."); }
+  const data = await response.json().catch(() => ({}));
+  if (response.ok) return data;
+  if (response.status === 401 && path !== "/api/login") { showLogin(state.topics && "Your session has ended. Sign in to carry on; unsaved edits are kept."); throw new Expired(); }
+  const message = data.error || "The server had a problem. Try again.";
+  throw response.status === 409 ? new Conflict(message) : new Error(message);
+}
+
+let timer, loadSeq = 0;
+async function load() {
+  clearTimeout(timer);
+  const seq = ++loadSeq;
+  try {
+    const [topics, drafts, latest, settings] = await Promise.all([api("GET", "/api/topics"), api("GET", "/api/drafts"), getLatest(), getMine()]);
+    if (seq !== loadSeq) return;
+    state.latest = latest;
+    state.settings = settings;
+    state.skew = Date.parse(topics.now) - Date.now();
+    const before = new Map((state.drafts || []).map((d) => [d.id, d]));
+    for (const draft of drafts.drafts) {
+      // Links are signed afresh on each load; keep the old one for a while so images do not reload.
+      const old = before.get(draft.id);
+      const keep = old && slidesOf(old) === slidesOf(draft) && Date.now() - old.cover_at < LINKS_LAST;
+      draft.cover_at = keep ? old.cover_at : Date.now();
+      if (keep) draft.cover_url = old.cover_url;
+      // The worker may add its source check while you type. Only a changed text is a conflict.
+      const edit = edits[draft.id];
+      if (edit && draft.status === "ready" && edit.base === draft.text && edit.version !== draft.version) { edit.version = draft.version; saveEdits(); }
+    }
+    state.topics = topics.topics;
+    state.drafts = drafts.drafts;
+    state.hold = drafts.hold;
+    for (const item of [...state.topics, ...state.drafts]) if (drafts.line.includes(item.id)) item.place = drafts.line.indexOf(item.id) + 1;
+    showProblem("");
+    // Only while the page is open, and only reading. The server decides how often Buffer is really asked.
+    for (const d of state.drafts) if (["waiting", "late"].includes(d.posting)) checkPost(d);
+    checkSearch();
+    if (!searching() && state.queue.length) { const next = state.queue.shift(); kept.write("queue", state.queue); return search(next); }
+  } catch (error) {
+    if (error instanceof Expired || seq !== loadSeq) return;
+    showProblem(error.message);
+  }
+  render();
+  schedule();
+}
+function schedule() {
+  clearTimeout(timer);
+  if (document.hidden || $("app").hidden) return;
+  const posting = (state.drafts || []).filter((d) => ["sending", "waiting"].includes(d.posting));
+  const busy = searching() || posting.length > 0 || draftEntries().some((e) => ["writing", "rewriting"].includes(e.state) || (e.state === "waiting" && !state.hold) || (e.state === "ready" && checkState(e.item) === "running"));
+  timer = setTimeout(load, state.search && !searchRuns() ? 4000 : posting.some((d) => d.posting === "sending") ? 6000 : busy ? 20000 : 60000);
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden && !$("app").hidden) load(); });
+
+function put(kind, item) {
+  loadSeq++;                              // a list requested before this change is out of date
+  const list = state[kind] || (state[kind] = []);
+  const at = list.findIndex((x) => x.id === item.id);
+  if (kind === "drafts") item.cover_at = Date.now();
+  if (at < 0) list.unshift(item); else list[at] = item;
+}
+/* Run one action for one item: shows it as busy, then the result or the error next to it. */
+async function act(id, work) {
+  const u = uiOf(id);
+  if (u.busy) return;
+  u.busy = true; u.error = "";
+  render();
+  let ok = false;
+  try { await work(); ok = true; }
+  catch (error) { if (!(error instanceof Expired)) u.error = error.message; if (error instanceof Conflict) setTimeout(load); }
+  u.busy = false;
+  render();
+  schedule();
+  return ok;
+}
+
+/* --- Small helpers --- */
+const age = (item) => (Date.now() + state.skew - Date.parse(item.updated_at || item.created_at)) / 1000;
+const minutes = (item) => { const m = Math.floor(age(item) / 60); return m < 1 ? "just started" : m === 1 ? "1 minute so far" : m + " minutes so far"; };
+/* What happens to an item, in one plain line. The server sends a code and a few numbers and names. */
+const until = (d) => (d.until && !isNaN(Date.parse(d.until)) ? clock(d.until) : "");
+const STEPS = {
+  queued: () => "In line",
+  claude_starting: (d) => "Starting Claude" + (d.model ? ` (${d.model})` : ""),
+  claude_reading: (d) => "Claude is reading: " + counted(d),
+  claude_writing: () => "Claude is writing the post and slides",
+  claude_done: () => "Claude has finished",
+  claude_limit: (d) => "Claude’s limit is reached" + (until(d) && `, continues about ${until(d)}`),
+  claude_unavailable: (d) => "Claude could not be started" + (until(d) && `, next try about ${until(d)}`),
+  claude_daily_cap: (d) => "The daily limit is reached" + (until(d) && `, continues about ${until(d)}`),
+  claude_failed: () => "Claude could not finish",
+  free_instead: () => "The free models take over",
+  free_reading: (d) => "The free models are reading: " + counted(d),
+  free_writing: (d) => (d.model || "A free model") + " is writing the post and slides",
+  free_improving: (d) => (d.model || "A free model") + " is improving the text",
+  model_busy: (d) => (d.model || "A model") + " is busy" + (d.next ? `, trying ${d.next}` : ""),
+  checking: (d) => "Checking " + (Number.isInteger(d.facts) ? plural(d.facts, "fact") : "the facts") + (d.model ? ` with ${d.model}` : ""),
+  check_failed: () => "The facts could not be checked",
+  drawing: (d) => "Drawing " + (Number.isInteger(d.slides) ? plural(d.slides, "slide") : "the slides") + (d.world ? ` in ${d.world}` : ""),
+  sources_reading: (d) => "Reading " + (Number.isInteger(d.sources) ? plural(d.sources, "source") : "the sources"),
+  sources_ranking: (d) => "Choosing from " + (Number.isInteger(d.stories) ? plural(d.stories, "story", "stories") : "the stories") + (d.model ? ` with ${d.model}` : ""),
+  search_done: (d) => "Found " + plural(d.topics || 0, "topic"),
+  ready: () => "Finished",
+  failed: () => "It could not be finished",
+};
+const counted = (d) => `${plural(d.pages || 0, "page")}, ${plural(d.searches || 0, "search", "searches")}`;
+const stepText = (step) => (step && Object.hasOwn(STEPS, step.code) ? STEPS[step.code](step.detail || {}) : "");
+const nowText = (item, otherwise) => stepText(item.step) || otherwise;
+/* Why an item in line has not started, in one line. Claude's limit holds only what Claude writes. */
+function waitText(item) {
+  if (!state.hold || item.uses === "free") return item.place > 1 ? `Number ${item.place} in line` : item.place ? "Next in line" : "In line";
+  const until = new Date(state.hold.until), day = dayKey(until) === dayKey(Date.now()) ? "" : until.toLocaleDateString(undefined, { weekday: "long" }) + " ";
+  const at = day + until.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  return { claude: "Waiting for Claude, resumes about ", daily_cap: "Daily limit reached, resumes about ", e2b: "Claude could not be started, next try about " }[state.hold.reason]?.concat(at) || "Paused until about " + at;
+}
+const dayKey = (iso) => new Date(iso).toDateString();
+function dayName(iso) {
+  const now = Date.now();
+  if (dayKey(iso) === dayKey(now)) return "Today";
+  if (dayKey(iso) === dayKey(now - 86400000)) return "Yesterday";
+  return new Date(iso).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" });
+}
+let toastTimer;
+function toast(message) {
+  clearTimeout(toastTimer);
+  $("toast").replaceChildren(h("p", {}, message));
+  toastTimer = setTimeout(() => $("toast").replaceChildren(), 6000);
+}
+function showProblem(message) {
+  const box = $("problem");
+  state.failed = Boolean(message);
+  box.hidden = !message;
+  if (message) box.replaceChildren(icon("warn"), h("p", {}, message), button("Try again", load));
+}
+const errorLine = (u) => (u.error ? h("p", { class: "wrong", role: "alert" }, u.error) : null);
+function note(kind, name, title, ...rest) {
+  return h("section", { class: "note " + kind }, icon(name), h("h3", {}, title), rest);
+}
+
+/* Rebuild a list, reusing the nodes of items that did not change, so typing is never interrupted. */
+function sync(parent, items) {
+  const old = new Map([...parent.children].map((n) => [n.dataset.key, n]));
+  const active = document.activeElement;
+  const had = active && parent.contains(active) && active.closest("[data-key]") ? { key: active.closest("[data-key]").dataset.key, name: active.dataset.focus, from: active.selectionStart, to: active.selectionEnd } : null;
+  const nodes = items.map(({ key, sig, make }) => {
+    const signature = JSON.stringify(sig), have = old.get(key);
+    if (have && have.signature === signature) return have;
+    const node = make();
+    node.dataset.key = key;
+    node.signature = signature;
+    node.replaces = have;
+    return node;
+  });
+  if (nodes.length === parent.children.length && nodes.every((n, i) => n === parent.children[i])) return;
+  const scrolls = new Map(nodes.filter((n) => n.replaces).map((n) => [n, n.replaces.querySelector(".scroll")?.scrollTop]));
+  const inside = nodes.filter((n) => n.replaces).flatMap((n) => [...n.querySelectorAll("textarea[id]")].map((area) => [area, [...n.replaces.querySelectorAll("textarea[id]")].find((x) => x.id === area.id)?.scrollTop]));
+  const keep = new Set(nodes);
+  for (const child of [...parent.children]) if (!keep.has(child)) child.remove();
+  nodes.forEach((n, i) => { if (parent.children[i] !== n) parent.insertBefore(n, parent.children[i] || null); });
+  nodes.forEach((n) => n.querySelectorAll("textarea.words").forEach(grow));
+  for (const [n, top] of scrolls) { if (top) n.querySelector(".scroll").scrollTop = top; delete n.replaces; }
+  for (const [area, top] of inside) if (top) area.scrollTop = top;
+  if (had && !document.body.contains(active)) {
+    const home = nodes.find((n) => n.dataset.key === had.key);
+    const target = home && ((had.name && home.querySelector(`[data-focus="${had.name}"]:not(:disabled)`)) || home.querySelector("h2, a"));
+    if (target) { target.focus({ preventScroll: true }); if (target.tagName === "TEXTAREA") target.setSelectionRange(had.from, had.to); }
+  }
+}
+const GROWS = CSS.supports("field-sizing", "content");
+function grow(area) {
+  if (GROWS) return;
+  const scroller = area.closest(".scroll"), top = scroller && scroller.scrollTop;
+  area.style.height = "auto"; area.style.height = area.scrollHeight + "px";
+  if (scroller) scroller.scrollTop = top;
+}
+addEventListener("resize", () => document.querySelectorAll("textarea.words").forEach(grow));
+
+/* --- Where we are: #view or #view/id --- */
+const view = () => { const name = location.hash.slice(1).split("/")[0]; return VIEWS[name] ? name : "topics"; };
+const wanted = () => location.hash.split("/")[1] || "";
+const entries = () => (view() === "topics" ? topicEntries() : view() === "drafts" ? draftEntries() : view() === "prompt" ? promptEntries() : historyEntries());
+/* The open item. A wide window always shows one; a phone only when it was chosen. */
+function chosen(list = entries()) {
+  const id = wanted();
+  if (view() === "topics" && ["new", "search"].includes(id)) return { id };
+  const found = list.find((e) => e.id === id);
+  if (found) return found;
+  if (view() === "prompt" && state.prompt && /^v\d+$/.test(id)) return { id, item: { version: Number(id.slice(1)), gone: true } };   // from an old draft
+  const written = view() === "drafts" && id && list.find((e) => e.item.topic_id === id);   // its topic was open while it was written
+  return written || (phone.matches ? null : list[0] || null);
+}
+function go(id) {
+  const hash = "#" + view() + (id ? "/" + id : "");
+  if (phone.matches) location.hash = hash;
+  else { history.replaceState(null, "", hash); render(); }
+}
+/* After an item leaves the list: the next one on a wide window, the list on a phone. */
+async function andMoveOn(id, work) {
+  const list = entries(), at = list.findIndex((e) => e.id === id);
+  const next = list[at + 1] || list[at - 1];
+  const here = view();
+  if (!(await work())) return;
+  if (view() !== here || chosen(list)?.id !== id || entries().some((e) => e.id === id)) return;   // still here, such as after a retry
+  go(phone.matches ? "" : next && next.id);
+  if (!phone.matches) (rowLink(next && next.id) || $("heading")).focus({ preventScroll: true });
+}
+const rowLink = (id) => (id ? document.querySelector(`#list [data-key="${id}"] a`) : null);
+
+/* --- What is in each list --- */
+const WAITING = ["picked", "drafting", "failed"];
+/* Does this story come from that entry of My topics? */
+const from = (t, entry) => (t.query || "").toLowerCase() === entry.toLowerCase();
+function topicEntries() {
+  const days = new Map();
+  for (const t of state.topics || []) if (t.status === "suggested" && (!state.mine || from(t, state.mine))) { const k = dayKey(t.created_at); days.has(k) ? days.get(k).push(t) : days.set(k, [t]); }
+  const groups = [...days.values()].slice(0, state.older || state.mine ? undefined : 3);
+  return groups.map((list) => list.filter((t) => !state.kind || t.kind === state.kind)).flatMap((list) => list.sort((a, b) => b.score - a.score).map((t) => ({ id: t.id, item: t, group: dayName(t.created_at) })));
+}
+/* Drafts still to decide on or to post. A new post has no draft until it is written; its topic stands in. */
+const openDrafts = () => (state.drafts || []).filter((d) => !["posted", "rejected"].includes(d.status));
+/* For a draft, or for a topic that has no draft yet. */
+function stateOf(kind, item) {
+  if (kind === "draft" && ui[item.id]?.sending) return "sending";
+  if (item.posting) return item.posting === "waiting" ? "confirming" : item.posting;
+  if (item.status === "approved" && item.post_error) return "refused";
+  if (item.status === "drafting") return item.stuck ? "stuck" : kind === "draft" ? "rewriting" : "writing";
+  if (item.status === "failed") return kind === "draft" ? "unwritten" : "failed";
+  return item.status === "picked" ? "waiting" : item.status;
+}
+const STATES = {   // state -> [group, dot, label]
+  unclear: ["Needs attention", "warn", "Is it on LinkedIn?"], late: ["Needs attention", "warn", "Not confirmed by LinkedIn"],
+  refused: ["Needs attention", "bad", "Not posted"],
+  unwritten: ["Needs attention", "bad", "Rewrite failed"], failed: ["Needs attention", "bad", "Could not be written"],
+  stuck: ["Needs attention", "warn", "Probably stopped"],
+  sending: ["On its way", "busy", "Sending"], confirming: ["On its way", "busy", "Sent, waiting for LinkedIn"],
+  approved: ["Ready to post", "", "Approved, not posted yet"],
+  ready: ["Ready to review", "", "Ready"],
+  rewriting: ["In progress", "busy", "Rewriting"], writing: ["In progress", "busy", "Writing"], waiting: ["In line", "off", "In line"],
+};
+const ORDER = Object.keys(STATES);     // most urgent first
+const LOCKED = ["approved", "refused", "sending", "confirming", "late", "unclear"];   // the text and slides are fixed
+function draftEntries() {
+  const list = (state.topics || []).filter((t) => WAITING.includes(t.status)).map((t) => ({
+    id: t.id, item: t, kind: "topic", title: t.title, state: stateOf("topic", t),
+  }));
+  for (const d of openDrafts()) list.push({ id: d.id, item: d, kind: "draft", title: d.topic_title, state: stateOf("draft", d) });
+  for (const e of list) e.group = STATES[e.state][0];
+  return list.sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || (a.item.place || 99) - (b.item.place || 99));
+}
+function historyEntries() {
+  return (state.drafts || []).filter((d) => ["posted", "rejected"].includes(d.status))
+    .sort((a, b) => (a.updated_at < b.updated_at ? 1 : -1)).map((d) => ({ id: d.id, item: d, group: dayName(d.updated_at) }));
+}
+
+/* The writing prompt: three parts to edit, the fixed rest, and what was saved before. */
+const PARTS = {   // part -> [name, what it is for]
+  instructions: ["Instructions", "Who the readers are, and how a good post is made"],
+  patterns: ["Story patterns", "The shapes a post can have"],
+  voice: ["Your voice", "How you sound, with posts you wrote yourself"],
+};
+const mineOf = (part) => typed["prompt-" + part] || null;       // {text, base: the saved text it started from}
+const dirtyParts = () => Object.keys(PARTS).filter(mineOf);
+function promptEntries() {
+  const p = state.prompt;
+  if (!p) return [];
+  return [
+    ...Object.keys(PARTS).map((id) => ({ id, item: { id }, group: "Yours to change" })),
+    ...p.locked.map((l) => ({ id: l.name, item: l, group: "Fixed" })),
+    ...p.versions.map((v) => ({ id: "v" + v.version, item: v, group: "Saved versions" })),
+  ];
+}
+
+/* --- List rows --- */
+const dot = (kind) => h("span", { class: "dot " + kind, "aria-hidden": "true" });
+const thumb = (d) => { const img = h("img", { class: "thumb", alt: "", loading: "lazy" }); img.addEventListener("error", () => img.remove()); img.src = d.cover_url; return img; };
+const kindTag = ({ kind }) => Object.hasOwn(KINDS, kind) && h("span", { class: "kind" }, KINDS[kind][0]);
+function topicRow({ id, item: t }) {
+  const u = uiOf(id), first = (t.sources || []).map((s) => safeUrl(s.url)).find(Boolean);
+  return h("li", { class: "item" },
+    h("a", { href: "#topics/" + id, "data-focus": "row" }, t.title),
+    h("span", { class: "score num" + (t.score >= 80 ? " high" : ""), title: "Score out of 100" }, h("span", { class: "sr" }, "Score "), t.score),
+    h("p", { class: "line" }, t.summary),
+    h("p", { class: "meta" }, dots(kindTag(t), t.query ? "From “" + t.query + "”" : t.source || (first && host(first)))),
+    h("div", { class: "fast" },
+      button("Skip", () => skip(t), "", { disabled: u.busy, "aria-label": "Skip: " + t.title }),
+      button("Write draft", () => pick(t), "", { disabled: u.busy, "aria-label": "Write draft: " + t.title })));
+}
+function draftRow(e) {
+  const d = e.item, [, kind, label] = STATES[e.state], dirty = canEdit(d) && editOf(d);
+  const line = e.state === "failed" ? d.error : e.state === "writing" ? nowText(d, "Researching and writing") + ", " + minutes(d) : d.text || d.note || "";
+  return h("li", { class: "item" },
+    h("a", { href: "#drafts/" + e.id, "data-focus": "row" }, e.title),
+    line && h("p", { class: "line" }, line.split("\n")[0]),
+    h("p", { class: "meta" }, dot(dirty ? "off" : kind), h("span", {}, dirty ? "Unsaved edits" : e.state === "waiting" ? waitText(d) : e.state === "rewriting" ? nowText(d, label) : e.state === "ready" && checkState(d) === "running" ? nowText(d, "Checking the facts") : label)),
+    d.cover_url && thumb(d));
+}
+function historyRow({ id, item: d }) {
+  const posted = d.status === "posted";
+  return h("li", { class: "item" },
+    h("a", { href: "#history/" + id, "data-focus": "row" }, d.topic_title),
+    d.text && h("p", { class: "line" }, d.text.split("\n")[0]),
+    h("p", { class: "meta" }, dot(posted ? "" : "off"), h("span", {}, posted ? "Posted" : "Rejected")),
+    d.cover_url && thumb(d));
+}
+function promptRow({ id, item }) {
+  const p = state.prompt, part = PARTS[id];
+  const [title, line, mark, label] = part ? [...part, mineOf(id) ? "warn" : p.own.includes(id) ? "" : "off", mineOf(id) ? "Not saved yet" : p.own.includes(id) ? "Changed by you" : "Default"]
+    : item.version ? [`Version ${item.version}`, "Changed: " + item.changed.map((c) => PARTS[c]?.[0] || c).join(", "), item.version === p.version ? "" : "off", when(item.saved_at) + (item.version === p.version ? ", in use" : "")]
+    : [item.title, item.why, "off", "Can be read, not changed"];
+  return h("li", { class: "item" }, h("a", { href: "#prompt/" + id, "data-focus": "row" }, title), h("p", { class: "line" }, line), h("p", { class: "meta" }, dot(mark), h("span", {}, label)));
+}
+const blank = (name, title, text, action) => h("div", { class: "blank" }, icon(name), h("h3", {}, title), h("p", {}, text), action);
+const EMPTY = {
+  topics: () => state.mine ? (asked(state.mine) ? blank("search", "Searching for “" + state.mine + "”", "Stories appear here when the search is done, usually within a few minutes.") : blank("topics", "No stories from “" + state.mine + "”", "Nothing recent was found, or you have already decided on everything.", button("Search this now", () => ask(state.mine)))) : blank("topics", "No topics waiting", "New stories arrive every day. You can also search now, or write about an idea of your own.", h("a", { class: "btn", href: "#topics/new" }, icon("plus"), "Your own idea")),
+  drafts: () => blank("drafts", "No drafts to check", "Choose a topic and its draft will appear here when it is written.", h("a", { class: "btn", href: "#topics" }, "See topics")),
+  prompt: () => blank("tune", "Writing prompt", "Choose a part in the list."),
+  history: () => blank("history", "Nothing here yet", "Drafts appear here once you have posted or rejected them."),
+};
+const emptySig = () => view() === "topics" && [state.mine, Boolean(state.mine) && asked(state.mine)];
+const bones = (...widths) => h("div", { class: "bones" }, widths.map((w) => h("div", { class: "bone " + w })));
+
+/* Who writes. The switch counts for everything that has not started and has no choice of its own. */
+const WRITERS = { claude: "Claude", free: "Free models" };
+function renderWriter() {
+  const s = state.settings, show = ["topics", "drafts"].includes(view()) && s && s.writer;
+  sync($("writer"), show ? [{ key: "writer", sig: [s.writer, s.claude, uiOf("writer").error], make: () => h("div", { class: "writer", role: "group", "aria-label": "Writer" },
+    h("strong", {}, "Writer"),
+    h("div", { class: "choice" }, Object.keys(WRITERS).map((w) => button(WRITERS[w], () => switchWriter(w), "", { "aria-pressed": String(s.writer === w), disabled: w === "claude" && !s.claude, "data-focus": "writer-" + w }))),
+    !s.claude && h("p", { class: "quiet small" }, "Claude is not ready. On your Mac, run this first: ", h("code", {}, ".venv/bin/python scripts/check_agent.py"), ". When it has passed, start the program again. On AWS, follow docs/SETUP.md."),
+    uiOf("writer").error && h("p", { class: "wrong small", role: "alert" }, uiOf("writer").error)) }] : []);
+}
+async function switchWriter(writer) {
+  if (state.settings.writer === writer) return;
+  const done = await saveMine("writer", () => writer);
+  uiOf("writer").error = done ? "" : uiOf("mine").error;
+  uiOf("mine").error = "";
+  if (done) { toast(`${WRITERS[writer]} will write from the next draft on. What is being written now is finished first.`); await load(); setTimeout(load, 3000); }   // by then the first one in line has started
+  else render();
+}
+/* For one draft only. "" follows the switch, so a later change of the switch still counts. */
+function writerChoice(key) {
+  const s = state.settings;
+  if (!s?.claude) return { node: null, value: () => "" };
+  const other = s.writer === "claude" ? "free" : "claude", name = "writer-" + key;
+  const select = h("select", { class: "field one", id: name, "data-focus": "one-writer" }, h("option", { value: "" }, `${WRITERS[s.writer]}, as set by the switch`), h("option", { value: other }, `${WRITERS[other]}, just this one`));
+  if (typed[name] === other) select.value = other;
+  select.addEventListener("change", () => setTyped(name, select.value));
+  return { node: h("div", {}, h("label", { class: "name", for: name }, "Writer"), select), value: () => select.value };
+}
+const ownWriter = (key) => { const w = typed["writer-" + key]; setTyped("writer-" + key, ""); return w && state.settings?.claude ? { writer: w } : {}; };
+/* The kinds that the shown topics have, as a filter. Topics from before there were kinds are only under "All". */
+function renderKinds() {
+  const all = state.kind;
+  state.kind = "";
+  const found = view() === "topics" ? topicEntries().map((e) => e.item.kind) : [];
+  const count = (kind) => found.filter((k) => k === kind).length, there = Object.keys(KINDS).filter(count);
+  if (view() !== "topics" || there.includes(all)) state.kind = all;      // the last topic of a kind is gone: show all again
+  const choice = (kind, label, n) => ({ key: "kind-" + kind, sig: [n, state.kind === kind], make: () => button([label, kind && h("b", { class: "num" }, n)], () => { state.kind = kind; render(); }, "", { "aria-pressed": String(state.kind === kind), "data-focus": "kind" }) });
+  const items = there.length > 0 && (there.length > 1 || count(there[0]) < found.length) ? [choice("", "All", found.length), ...there.map((kind) => choice(kind, KINDS[kind][1], count(kind)))] : [];
+  const row = $("kinds");
+  sync(row, items.length ? [{ key: "row", sig: 0, make: () => h("div", { class: "kinds", role: "group", "aria-label": "Show topics of one kind" }) }] : []);
+  if (items.length) sync(row.firstChild, items);
+}
+function renderList(list, open) {
+  const here = view(), row = { topics: topicRow, drafts: draftRow, history: historyRow, prompt: promptRow }[here];
+  sync($("list-bar"), [{ key: "title", sig: here, make: () => { const t = $("heading") || h("h1", { id: "heading", tabindex: "-1" }); t.textContent = VIEWS[here]; return t; } },
+    ...(here === "topics" ? [
+      { key: "search", sig: searching(), make: () => button([icon("search"), searching() ? "Searching" : "Search now"], () => ask(""), "", { title: "Searches all of My topics and the news sources", disabled: searching(), "data-focus": "search" }) },
+      { key: "add", sig: 0, make: () => h("a", { class: "btn square", href: "#topics/new", title: "Write about your own idea", "aria-label": "Write about your own idea" }, icon("plus")) },
+    ] : [])]);
+  const items = [];
+  if (!state.topics || (here === "prompt" && !state.prompt)) {
+    if (state.failed || (here === "prompt" && uiOf("prompt").error)) items.push({ key: "failed", sig: 0, make: () => h("li", {}, blank("warn", "Could not load your list", here === "prompt" ? uiOf("prompt").error : "Use “Try again” above.", here === "prompt" && button("Try again", loadPrompt))) });
+    else for (let i = 0; i < 6; i++) items.push({ key: "bone" + i, sig: 0, make: () => h("li", {}, i === 0 && h("span", { class: "sr" }, "Loading"), bones("w9", "w7", "w3")) });
+  } else {
+    let group = "";
+    for (const e of list) {
+      if (e.group !== group) { group = e.group; const name = group; items.push({ key: "group-" + name, sig: 0, make: () => h("li", { class: "group" }, name) }); }
+      const { cover_at, ...data } = e.item;
+      const live = here === "prompt" ? [Boolean(mineOf(e.id)), state.prompt.version, state.prompt.own, e.item.saved_at && dayName(e.item.saved_at)] : here === "drafts" && [e.state, e.state === "waiting" && waitText(e.item), ["writing", "rewriting"].includes(e.state) && minutes(e.item), Boolean(editOf(e.item)), e.state === "ready" && checkState(e.item)];
+      items.push({ key: e.id, sig: [data, live, here === "topics" && uiOf(e.id)], make: () => row(e) });
+    }
+    if (!list.length) items.push({ key: "empty-" + here, sig: emptySig(), make: () => h("li", { class: "nothing" }, EMPTY[here]()) });
+    const days = here === "topics" && !state.older && !state.mine && new Set((state.topics || []).filter((t) => t.status === "suggested").map((t) => dayKey(t.created_at))).size;
+    if (days > 3) items.push({ key: "older", sig: 0, make: () => h("li", { class: "more" }, button("Show older topics", () => { state.older = true; render(); }, "plain")) });
+  }
+  sync($("list"), items);
+  for (const node of $("list").children) {
+    const on = Boolean(open) && node.dataset.key === open.id;
+    node.classList.toggle("on", on);
+    const a = node.querySelector(":scope > a");
+    if (a) on ? a.setAttribute("aria-current", "true") : a.removeAttribute("aria-current");
+  }
+}
+
+/* --- The open item --- */
+const back = () => h("a", { class: "btn plain square back", href: "#" + view(), "aria-label": "Back to " + VIEWS[view()].toLowerCase() }, icon("back"));
+function page(title, bar, ...content) {
+  return h("article", { "aria-label": title }, h("div", { class: "bar" }, back(), bar), h("div", { class: "scroll", tabindex: "-1" }, content));
+}
+const heading = (text, cls = "") => h("h2", { tabindex: "-1", class: cls, title: text }, text);
+
+function topicPage({ id, item: t }) {
+  const u = uiOf(id);
+  const area = remember(id, h("textarea", { class: "field", id: "angle-" + id, maxlength: 2000, "data-focus": "angle", placeholder: "What do you think about this? One or two sentences are enough." }));
+  return page(t.title, [
+    h("span", { class: "meta" }, dots(kindTag(t), h("span", { class: "num" }, "Score ", t.score), "Found " + dayName(t.created_at).toLowerCase())),
+    h("span", { class: "gap" }),
+    h("div", { class: "acts row" },
+      button("Skip", () => skip(t), "", { disabled: u.busy, "data-focus": "skip" }),
+      button(u.busy ? "Starting" : "Write draft", () => pick(t), "main", { disabled: u.busy, "data-focus": "go" }))],
+  h("div", { class: "read" },
+    errorLine(u),
+    h("div", {}, heading(t.title), t.summary && h("p", { class: "lead quiet" }, t.summary)),
+    t.why && h("section", {}, h("h3", {}, "Why it matters"), h("p", {}, t.why)),
+    t.query && h("section", {}, h("h3", {}, "Found by searching for"), h("p", {}, t.query)),
+    t.relevance && h("section", {}, h("h3", {}, "Matches your topics"), h("p", {}, t.relevance)),
+    h("section", {},
+      h("div", { class: "head2" }, h("label", { class: "name", for: area.id }, "Your angle ", h("span", { class: "quiet" }, "(optional)")),
+        t.angle && h("button", { type: "button", class: "link", onclick: () => { area.value = t.angle; setTyped(id, t.angle); area.focus(); } }, "Use the suggestion")),
+      area,
+      t.angle && h("p", { class: "quiet small tip" }, "Suggestion: ", t.angle)),
+    writerChoice(id).node,
+    (t.sources || []).length > 0 && h("section", {}, h("h3", {}, "Sources"), sourceList(t.sources))));
+}
+/* What the newest search read, found and picked. */
+const clock = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+const when = (iso) => dayName(iso) + ", " + clock(iso);
+const plural = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
+function searchPage() {
+  const s = state.latest, runs = searchRuns(), title = "What was searched", top = [heading(title)];
+  if (!s) return page(title, top, blank("search", "No search is recorded yet", "After the next search you can see here which sources were read, what was found and what was picked."));
+  const { sources = [], candidates = [], queries = [], interests = {} } = s;
+  const failed = sources.filter((x) => x.error).length, picked = candidates.filter((c) => c.picked);
+  const outcome = (x) => x.error ? h("span", { class: "side-note bad" }, x.error)
+    : (x.found ?? null) === null ? h("span", { class: "side-note" }, runs ? "" : "No result") : h("span", { class: "side-note num" }, x.found ? `${x.found} found, ${x.kept || 0} kept` : "Nothing found");
+  const story = (c) => h("li", {}, h("div", {}, link(c.url, c.title) || c.title, h("p", { class: "meta" }, dots(kindTag(c), c.source))), c.picked && h("span", { class: "side-note yes" }, "Picked"));
+  const by = s.by === "claude" ? "Claude" : "the free models";
+  return page(title, top, h("div", { class: "read" },
+    runs ? h("section", { class: "note" }, h("span", { class: "dot busy icon" }), h("h3", {}, "Searching now"), h("p", { class: "quiet" }, `Started ${when(s.started_at)}, by ${by}. What was found appears here when it is done.`))
+      : s.stuck ? note("warn", "warn", "This search has probably stopped", h("p", {}, `It started ${when(s.started_at)} and never finished.`))
+      : s.error ? note("bad", "stop", "Something went wrong", h("p", {}, s.error)) : null,
+    h("div", {}, h("h3", {}, "Search"), h("dl", { class: "pairs" },
+      h("dt", {}, "Started"), h("dd", {}, when(s.started_at)),
+      s.finished_at && [h("dt", {}, "Finished"), h("dd", {}, when(s.finished_at))],
+      h("dt", {}, "Done by"), h("dd", {}, s.by === "claude" ? "Claude" : "The free models"),
+      s.query && [h("dt", {}, "Searched for"), h("dd", {}, h("strong", {}, s.query))],
+      s.ranked_by && [h("dt", {}, "Ranked by"), h("dd", {}, s.ranked_by === "popularity" ? "Popularity only, not by a model" : s.ranked_by)])),
+    s.query ? h("p", { class: "quiet" }, "This was a search for your exact words, so your skip list did not count.")
+      : h("section", {}, h("h3", {}, "Your lists at that time"),
+      h("dl", { class: "pairs" }, h("dt", {}, "My topics"), h("dd", {}, (interests.always || interests.more || []).join(", ") || "None"), h("dt", {}, "Skip"), h("dd", {}, (interests.skip || []).join(", ") || "Nothing"))),
+    sources.length > 0 && h("section", {}, h("div", { class: "head2" }, h("h3", {}, "Sources"), h("span", { class: "quiet small num" }, plural(sources.length, "source"), failed > 0 && `, ${failed} could not be read`)),
+      h("ul", { class: "log" }, sources.map((x) => h("li", {}, h("span", {}, link(x.url, x.name) || x.name), outcome(x))))),
+    queries.length > 0 && h("section", {}, h("h3", {}, "Web searches"), h("ul", { class: "log" }, queries.map((q) => h("li", {}, h("span", {}, q))))),
+    candidates.length > 0 && h("section", {}, h("div", { class: "head2" }, h("h3", {}, "Stories found"), h("span", { class: "quiet small num" }, `${candidates.length} listed, ${picked.length} picked`)),
+      h("ul", { class: "log" }, [...picked, ...candidates.filter((c) => !c.picked)].map(story))),
+    !runs && !candidates.length && !s.stuck && h("p", { class: "quiet" }, s.query ? `Nothing new found about “${s.query}”.` : "No stories were found.")));
+}
+/* The steps of a finished draft are asked for only when somebody opens them. */
+const madeSteps = {};                     // draft id + slides -> steps
+function howMade(d) {
+  const key = d.id + slidesOf(d), box = h("div", {}, h("p", { class: "quiet small" }, "Loading ..."));
+  const show = (steps) => {
+    if (!steps.length) return box.replaceChildren(h("p", { class: "quiet small" }, "Nothing is recorded. The steps are kept for 14 days."));
+    const first = steps.find((s) => s.code !== "queued") || steps[0], spent = Math.round((Date.parse(steps.at(-1).at) - Date.parse(first.at)) / 60000);
+    const claude = steps.some((s) => s.code === "claude_done"), models = [...new Set(steps.filter((s) => ["claude_starting", "free_writing", "free_improving"].includes(s.code)).filter((s) => claude === (s.code === "claude_starting")).map((s) => s.detail?.model).filter(Boolean))];
+    box.replaceChildren(h("p", { class: "small" }, `Written by ${claude ? "Claude" : "the free models"}${models.length ? ` (${models.join(", ")})` : ""} in ${spent < 1 ? "less than a minute" : plural(spent, "minute")}.`),
+      h("ul", { class: "made" }, steps.map((s) => h("li", {}, h("time", { class: "num", datetime: s.at }, clock(s.at)), h("span", {}, stepText(s) || "Working")))));
+  };
+  async function fill() {
+    if (madeSteps[key]) return show(madeSteps[key]);
+    try {
+      const { steps } = await api("GET", "/api/progress/" + d.id);
+      if (checkState(d) !== "running") madeSteps[key] = steps;
+      show(steps);
+    } catch (error) { if (!(error instanceof Expired)) box.replaceChildren(h("p", { class: "wrong small" }, error.message)); }
+  }
+  return h("section", {}, h("h3", {}, "How this was made"),
+    h("details", { open: unfolded.has("made" + d.id), ontoggle: (e) => { if (e.target.open) { unfolded.add("made" + d.id); fill(); } else unfolded.delete("made" + d.id); } }, h("summary", {}, "Show the steps"), box));
+}
+const promptText = (text) => h("pre", { class: "prompt" }, text);
+function partPage({ id: part }) {
+  const p = state.prompt, u = uiOf("prompt"), [name, what] = PARTS[part], saved = p.parts[part], mine = mineOf(part);
+  const conflict = Boolean(mine) && mine.base !== saved && mine.text !== saved, own = p.own.includes(part), PART_MAX = p.most;
+  const area = h("textarea", { class: "field prompt", id: "prompt-text", spellcheck: "true", disabled: u.busy, "data-focus": "text", "aria-label": name, "aria-describedby": "prompt-count" });
+  area.value = mine ? mine.text : saved;
+  const count = h("p", { class: "count num", id: "prompt-count" });
+  const save = button(u.busy ? "Saving" : "Save", () => savePrompt(), "main", { "data-focus": "go", title: "Ctrl or Cmd + S" });
+  const undo = button("Undo", () => put(saved), "", { "data-focus": "undo" });
+  const reset = button("Reset to default", () => put(p.defaults[part]), "plain", { "data-focus": "reset" });
+  const hint = h("p", { class: "quiet" }), again = button("Write it again", () => tryPrompt(choice.value, one.value()), "", { "data-focus": "again" });
+  const put = (text) => { area.value = text; changed(); area.focus({ preventScroll: true }); };
+  const changed = () => { edit(area.value); refresh(); renderNow(); };
+  function edit(text) { setTyped("prompt-" + part, text.trim() === saved.trim() ? null : { text, base: mineOf(part)?.base ?? saved }); }
+  function refresh() {
+    const size = area.value.trim().length, over = size > PART_MAX;
+    count.textContent = `${size.toLocaleString()} of ${PART_MAX.toLocaleString()} characters` + (over ? `. Shorten it by ${(size - PART_MAX).toLocaleString()}.` : size ? "" : ". It cannot be empty. Reset it to the default instead.");
+    count.classList.toggle("over", over || !size);
+    save.disabled = u.busy || over || !size || !mineOf(part) || conflict;
+    undo.hidden = !mineOf(part);
+    reset.disabled = u.busy || area.value.trim() === p.defaults[part];
+    const unsaved = dirtyParts().length > 0;
+    again.disabled = unsaved || u.busy;
+    hint.textContent = unsaved ? "Save your changes first. Then you can write a draft again with this prompt." : "Write a finished draft again with this prompt. The new version replaces its text and slides.";
+  }
+  area.addEventListener("input", changed);
+  area.addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) savePrompt(); } });
+  refresh();
+  const ready = (state.drafts || []).filter((d) => d.status === "ready"), one = writerChoice("try");
+  const choice = h("select", { class: "field", id: "try-draft", "data-focus": "try" }, ready.map((d) => h("option", { value: d.id }, d.topic_title)));
+  if (ready.some((d) => d.id === typed["try-draft"])) choice.value = typed["try-draft"];
+  choice.addEventListener("change", () => setTyped("try-draft", choice.value));
+  return page(name, [heading(name), h("div", { class: "acts row" }, reset, undo, save)],
+    h("div", { class: "read wide" },
+      conflict && note("warn", "warn", "This part changed somewhere else", h("p", {}, "It was saved in another tab or on another device while you were editing."),
+        h("div", { class: "row" }, button("Keep my text", () => { setTyped("prompt-" + part, { ...mine, base: saved }); render(); }), button("Use the newer text", () => { setTyped("prompt-" + part, null); render(); }))),
+      errorLine(u),
+      h("p", { class: "quiet" }, what, ". ", own ? "You changed this part." : "This is the default.", " Claude and the free models use it from the next draft on. If it contradicts the fixed rules, those win."),
+      h("p", { class: "quiet" }, "Nothing written here counts as proof. A fact about you, such as something you tested, belongs in “Your angle” of a topic. If you ask for posts without quotes, most drafts will fail the fact check."),
+      part === "voice" && h("p", { class: "quiet" }, "The best thing you can add here is a few posts that you wrote yourself, at the end under “Samples”."),
+      h("div", {}, area, count),
+      h("section", {}, h("h3", {}, "Try it"),
+        ready.length ? [hint,
+          h("div", { class: "try" }, h("label", { class: "sr", for: "try-draft" }, "Draft"), choice, again), one.node]
+          : h("p", { class: "quiet" }, "There is no finished draft to try it on right now."))));
+}
+const lockedPage = ({ item }) => page(item.title, [heading(item.title)], h("div", { class: "read wide" }, note("", "ask", "This part is fixed", h("p", {}, item.why)), promptText(item.text)));
+function versionPage({ id, item }) {
+  const p = state.prompt, old = state.olds[item.version], u = uiOf(id);
+  if (item.gone) return page(`Version ${item.version}`, [heading(`Version ${item.version}`)], h("div", { class: "read" }, note("", "history", "This version is no longer kept", h("p", {}, "Only the 20 newest versions of the prompt are kept."))));
+  if (!old && !u.busy && !u.error) queueMicrotask(() => loadVersion(item.version));
+  return page(`Version ${item.version}`, [heading(`Version ${item.version}`), h("span", { class: "meta" }, when(item.saved_at))], h("div", { class: "read wide" },
+    errorLine(u), u.error && h("div", {}, button("Try again", () => loadVersion(item.version))),
+    item.version === p.version ? h("p", { class: "quiet" }, "This version is in use.") : h("p", { class: "quiet" }, "“Use this text” puts a part back into the editor. It counts when you save it."),
+    old && old.own.length < Object.keys(PARTS).length && h("p", { class: "quiet" }, "A part that was the default at that time is shown as today’s default, which may have been improved since."),
+    old ? Object.keys(PARTS).map((part) => h("section", {}, h("div", { class: "head2" }, h("h3", {}, PARTS[part][0], h("span", { class: "quiet small" }, old.own.includes(part) ? "" : "  default,", old.parts[part] === p.parts[part] ? "  same as now" : "  different from now")),
+        old.parts[part] !== p.parts[part] && h("button", { type: "button", class: "link", "aria-label": "Use this text: " + PARTS[part][0], onclick: () => { setTyped("prompt-" + part, { text: old.parts[part], base: p.parts[part] }); location.hash = "#prompt/" + part; } }, "Use this text")),
+      h("details", {}, h("summary", {}, "Show the text"), promptText(old.parts[part])))) : !u.error && bones("w5", "w9", "w7", "tall")));
+}
+/* What was really searched and opened for a draft, as recorded while it was made. */
+const unfolded = new Set();
+function howResearched(d) {
+  const r = d.research, queries = r?.queries || [], pages = r?.pages || [];
+  const wrote = Number.isInteger(d.prompt_version) && h("p", { class: "small" }, "Written with ", d.prompt_version ? h("a", { class: "link", href: "#prompt/v" + d.prompt_version }, `version ${d.prompt_version} of your prompt`) : "the default prompt", ".");
+  if (!queries.length && !pages.length) return wrote && h("section", {}, h("h3", {}, "How this was written"), wrote);
+  const facts = Number.isInteger(r.facts) && plural(r.facts, "fact");
+  return h("section", {}, h("h3", {}, "How this was researched"), wrote,
+    h("details", { open: unfolded.has(d.id), ontoggle: (e) => { e.target.open ? unfolded.add(d.id) : unfolded.delete(d.id); } },
+      h("summary", {}, [plural(queries.length, "search", "searches"), plural(pages.filter((p) => p.read).length, "page") + " read", facts].filter(Boolean).join(", ")),
+      queries.length > 0 && h("div", {}, h("h4", {}, "Searched for"), h("ul", { class: "log" }, queries.map((q) => h("li", {}, h("span", {}, q))))),
+      pages.length > 0 && h("div", {}, h("h4", {}, "Pages"), h("ul", { class: "log" }, pages.map((p) => h("li", {}, h("div", {}, link(p.url, p.title) || p.title || p.url, p.title && safeUrl(p.url) && h("p", { class: "quiet small" }, host(safeUrl(p.url)))), !p.read && h("span", { class: "side-note" }, "Not read")))))));
+}
+function newTopicPage() {
+  const u = uiOf("new");
+  const field = (name, label, make, optional) => { const input = remember("new-" + name, make); input.id = "new-" + name; input.dataset.focus = name; return h("div", {}, h("label", { class: "name", for: input.id }, label, optional && h("span", { class: "quiet" }, " (optional)")), input); };
+  return page("Your own idea", [heading("Your own idea"),
+    h("div", { class: "acts row" }, h("button", { class: "btn main", type: "submit", form: "own-form", disabled: u.busy, "data-focus": "go" }, u.busy ? "Starting" : "Write draft"))],
+  h("form", { class: "read form", id: "own-form", onsubmit: (e) => { e.preventDefault(); addTopic(); } },
+    field("title", "Topic", h("input", { type: "text", maxlength: 300, required: true, placeholder: "What should the post be about?" })),
+    field("url", "Link", h("input", { type: "url", maxlength: 2000, inputmode: "url", placeholder: "https://" }), true),
+    field("note", "Your angle", h("textarea", { class: "field", maxlength: 2000, placeholder: "What do you think about this?" }), true),
+    writerChoice("new").node,
+    errorLine(u),
+    h("p", { class: "quiet small" }, "It joins the line and is written when it is its turn.")));
+}
+/* What can be done about an item that is in line, stopped or failed. The free model does not wait for Claude. */
+const FREE = "The free model starts right away, but usually writes a weaker draft.";
+const freeButton = (e, u) => e.item.uses === "free" && e.state === "waiting" ? null : button("Use free model", () => useFree(e), "", { disabled: u.busy, "data-focus": "free" });
+/* A topic in line, being written, or whose writing went wrong. */
+function jobPage(e) {
+  const { item } = e, u = uiOf(e.id);
+  const retry = button(u.busy ? "Starting" : "Try again", () => pick(item), "main", { disabled: u.busy, "data-focus": "retry" });
+  const drop = (label) => button(label, () => skip(item), "plain", { disabled: u.busy, "data-focus": "drop" });
+  return page(e.title, [heading(e.title)],
+    h("div", { class: "work solo" },
+      e.state === "waiting" ? note("", "history", waitText(item), item.note && h("p", {}, "Your angle: ", item.note), h("p", { class: "quiet" }, item.uses === "claude" ? ["Claude will write it. Drafts are written one at a time, oldest choice first. ", FREE] : "The free models will write it, as soon as it is its turn."), errorLine(u),
+          h("div", { class: "row" }, freeButton(e, u), drop("Take out of the line")))
+      : e.state === "writing" ? h("div", { class: "note", role: "status" }, h("span", { class: "dot busy icon" }), h("h3", {}, nowText(item, "Researching and writing")), h("p", { class: "quiet" }, minutes(item), ". This can take half an hour. You can leave this page; the draft will be here when it is done."))
+      : e.state === "stuck" ? note("warn", "warn", "This has probably stopped", h("p", {}, "It is past its time limit."), errorLine(u), h("div", { class: "row" }, retry))
+      : note("bad", "stop", "This draft could not be written", h("p", {}, item.error || "Something went wrong."), errorLine(u),
+          h("div", { class: "row" }, retry, freeButton(e, u), drop("Drop it"))),
+      e.state === "writing" && h("div", { class: "card", "aria-hidden": "true" }, bones("w5", "w9", "w9", "w7", "w9", "w3", "tall"))));
+}
+
+/* --- Drafts --- */
+const canEdit = (d) => d.status === "ready";
+const editOf = (d) => (edits[d.id] && edits[d.id].text !== d.text ? edits[d.id] : null);
+function setEdit(d, text) {
+  if (text === d.text) delete edits[d.id];
+  else edits[d.id] = { text, version: edits[d.id]?.version ?? d.version, base: edits[d.id]?.base ?? d.text };
+  saveEdits();
+}
+function dropEdit(id) { delete edits[id]; saveEdits(); }
+
+/* --- Slides --- */
+const slidesOf = (d) => (d.image_keys || []).join();   // files never change, so the same keys are the same slides
+const files = new Map();                               // draft id -> {slides, at, image_urls, download_urls, pdf_url}
+const asking = new Map();                              // draft id + slides -> the answer that is on its way
+async function getFiles(d, again = false) {
+  const have = files.get(d.id), which = d.id + " " + slidesOf(d);
+  if (!again && have && have.slides === slidesOf(d) && Date.now() - have.at < LINKS_LAST) return have;
+  if (!asking.has(which)) asking.set(which, askFiles(d).finally(() => asking.delete(which)));
+  return asking.get(which);
+}
+async function askFiles(d) {
+  const got = await api("GET", `/api/drafts/${d.id}/files`);
+  // The slides must belong to the exact version on the screen. Saving text makes a new version with the same slides.
+  const now = (state.drafts || []).find((x) => x.id === d.id && slidesOf(x) === slidesOf(d)) || d;
+  if (got.version !== now.version) { load(); throw new Error("This draft changed in the meantime."); }
+  const fresh = { ...got, slides: slidesOf(d), at: Date.now() };
+  files.set(d.id, fresh);
+  return fresh;
+}
+/* Puts slide n into places[n]. `onchange` gets the numbers of the slides that are really loaded. */
+function fillSlides(d, places, problem, onchange) {
+  const loaded = new Set();
+  async function fill(again) {
+    problem.hidden = true;
+    loaded.clear(); onchange(loaded);
+    const failed = () => {
+      if (!problem.hidden) return;
+      problem.hidden = false;
+      problem.replaceChildren(icon("image"), h("p", {}, "Some slides could not be loaded. Slides are deleted after 90 days."), button("Load the slides again", () => fill(true)));
+    };
+    try {
+      const { image_urls } = await getFiles(d, again);
+      places.forEach((place, n) => {
+        const img = h("img", { class: "slide", alt: `Slide ${n + 1} of ${places.length}` });
+        img.addEventListener("load", () => { loaded.add(n); onchange(loaded); });
+        img.addEventListener("error", failed);
+        img.src = image_urls[n];
+        place.replaceChildren(img);
+      });
+    } catch (error) { if (!(error instanceof Expired)) failed(); }
+  }
+  fill(false);
+}
+const holders = (d) => Array.from({ length: d.slide_count }, () => h("li", {}, h("div", { class: "slide" })));
+const noSlides = () => h("div", { class: "none" }, icon("image"), h("p", {}, "There are no slides. Ask for a redraft to get them."));
+
+/* One slide at a time: swipe, or use the arrows. The same element is kept while a draft stays open, so nothing reloads. */
+let stage = null;
+function slideShow(d) {
+  if (!d.slide_count) return noSlides();
+  const which = d.id + " " + slidesOf(d);
+  if (stage?.which === which && stage.problem.hidden) { queueMicrotask(stage.restore); return stage.node; }
+  const places = holders(d), last = places.length - 1, problem = h("div", { class: "none", hidden: true });
+  const mine = seen[d.id]?.slides === slidesOf(d) ? seen[d.id] : (seen[d.id] = { slides: slidesOf(d), at: [] });
+  let at = 0, loaded = new Set();
+  const strip = h("ul", { class: "strip", tabindex: "0", "aria-label": "Slides. " + d.alt }, places);
+  const where = h("span", { class: "quiet small num", role: "status" });
+  const turn = (by) => strip.scrollTo({ left: (at + by) * strip.clientWidth, behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  const before = button(icon("back"), () => turn(-1), "plain square", { "aria-label": "Previous slide" });
+  const after = button(icon("next"), () => turn(1), "square", { "aria-label": "Next slide" });
+  const show = () => {
+    where.textContent = `Slide ${at + 1} of ${last + 1}`;
+    before.disabled = at === 0; after.disabled = at === last;
+    if (loaded.has(at) && !mine.at.includes(at)) { mine.at.push(at); kept.write("seen", seen); }
+  };
+  strip.addEventListener("scroll", () => { const now = strip.clientWidth ? Math.round(strip.scrollLeft / strip.clientWidth) : at; if (now !== at) { at = now; show(); } });
+  const node = h("div", {}, problem, strip, h("div", { class: "turn" }, before, where, after));
+  stage = { which, node, problem, restore: () => { strip.scrollLeft = at * strip.clientWidth; } };
+  fillSlides(d, places, problem, (now) => { loaded = now; show(); });
+  return node;
+}
+addEventListener("resize", () => stage?.restore());
+/* All slides at once, for the confirm step. `onready` is told true only while every one of them is loaded. */
+function slideSheet(d, onready) {
+  if (!d.slide_count) { onready(false); return noSlides(); }
+  const places = holders(d), problem = h("div", { class: "none", hidden: true });
+  fillSlides(d, places, problem, (loaded) => onready(loaded.size === places.length));
+  return h("div", {}, problem, h("ul", { class: "all", "aria-label": "All slides. " + d.alt }, places));
+}
+const who = () => h("div", { class: "who" }, h("span", { class: "face" }, icon("person")), h("p", {}, h("strong", {}, "You"), h("br"), h("span", { class: "quiet small" }, "Preview of your LinkedIn post")));
+
+/* --- The opening: what shows before "...more" --- */
+const opened = new Set();                 // drafts whose whole text is shown
+/* About where LinkedIn cuts: three lines, or 140 characters on a phone and 210 on a computer. Not documented by LinkedIn. */
+function cutText(text) {
+  const start = text.split("\n").slice(0, HOOK_LINES).join("\n"), limit = phone.matches ? 140 : 210;
+  const shown = start.length > limit ? start.slice(0, limit).replace(/\s+\S*$/, "") : start;
+  return shown.length < text.trimEnd().length ? shown.trimEnd() : null;
+}
+/* The hook inside edited text: everything before the line that used to follow it. "" if that line is gone. */
+function hookIn(d, text) {
+  const next = d.hook && d.text.startsWith(d.hook) ? d.text.slice(d.hook.length).split("\n").find((line) => line.trim()) : "";
+  const at = next ? text.indexOf(next) : -1;
+  return at > 0 ? text.slice(0, at).trim() : "";
+}
+function openingNote(d, text) {
+  const hook = hookIn(d, text) || text.trim().split("\n").slice(0, HOOK_LINES).join("\n"), lines = hook.split("\n").length;
+  const long = hook.length > HOOK || lines > HOOK_LINES;
+  return [long, `Opening: ${hook.length} of ${HOOK} characters, ${lines} of ${HOOK_LINES} lines` + (long ? ". LinkedIn may hide the end of it behind “…more”." : ", so it shows before “…more”.")];
+}
+/* Sentences that state a fact without a proven source: {text, where: "post" or the slide number}.
+   One that you edited out of the post no longer counts; the slides stay as they are. */
+const unproven = (d) => (d.unproven || []).filter((u) => u.where !== "post" || !d.edited || d.text.includes(u.text));
+/* The check runs for a few minutes after a draft is ready. Not set: still running, or lost if nothing came for 15 minutes. */
+const checkState = (d) => (d.unproven_checked ? "done" : d.unproven_checked === false || age(d) > 15 * 60 ? "missed" : "running");
+const CHECKING = "Checking the facts, usually a few minutes", NOT_CHECKED = "The facts were not checked, because the check could not run.";
+/* Is the finished check the only difference between these two versions of a draft? */
+const onlyChecked = (old, now) => Boolean(now) && (old.unproven_checked ?? null) === null && (now.unproven_checked ?? null) !== null
+  && now.version !== old.version && now.status === old.status && now.text === old.text && slidesOf(now) === slidesOf(old);
+const latest = (d) => (state.drafts || []).find((x) => x.id === d.id);
+/* Sends a change. If only the check got in between, sends it once more for the new version. */
+async function sendPast(d, send) {
+  try { return await send(d.version); }
+  catch (error) {
+    if (!(error instanceof Conflict)) throw error;
+    await load();
+    if (!onlyChecked(d, latest(d))) throw error;
+    return send(latest(d).version);
+  }
+}
+/* Where a sentence without a source is, as a label and inside a sentence. */
+const PLACES = { title: ["Document title", "in the document title"], alt: ["Description", "in the description"] };
+const placeOf = (u) => PLACES[u.where]?.[0] || `Slide ${u.where}`;
+function unprovenPlaces(d) {
+  const where = [...new Set(unproven(d).map((u) => u.where))], slides = where.filter((w) => w !== "post" && !PLACES[w]).sort((a, b) => a - b);
+  const parts = [where.includes("post") && "marked in the text", slides.length > 0 && `on slide ${slides.join(", ")}`, ...["title", "alt"].map((w) => where.includes(w) && PLACES[w][1])].filter(Boolean);
+  return parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts.at(-1) : parts.join("");
+}
+function unprovenCount(d) {
+  const n = unproven(d).length;
+  return n === 1 ? `1 sentence states a fact without a source, ${unprovenPlaces(d)}.` : `${n} sentences state a fact without a source, ${unprovenPlaces(d)}.`;
+}
+/* The text with those sentences marked. The characters stay exactly the same. */
+function marked(d, text) {
+  let parts = [text];
+  for (const { text: sentence } of unproven(d).filter((u) => u.where === "post")) parts = parts.flatMap((part) => typeof part !== "string" ? [part] : part.split(sentence).flatMap((piece, i) => (i ? [h("mark", { title: "No source found for this" }, sentence), piece] : [piece])));
+  return parts;
+}
+const openText = (d, open) => { open ? opened.add(d.id) : opened.delete(d.id); render(); };
+/* The text as a reader first sees it, or null if there is nothing to cut or it was opened. */
+function teaser(d) {
+  const shown = opened.has(d.id) ? null : cutText(d.text);
+  return shown === null ? null : [
+    h("p", { class: "words" }, marked(d, shown), " ", h("button", { type: "button", class: "dots", "aria-label": "Show the whole text", "data-focus": phone.matches ? "less" : "text", onclick: () => openText(d, true) }, "…more")),
+    h("p", { class: "about" }, `About where LinkedIn cuts it on a ${phone.matches ? "phone" : "computer"}.`)];
+}
+const less = (d) => cutText(d.text) !== null && h("p", { class: "about" }, h("button", { type: "button", class: "link", "data-focus": "less", onclick: () => openText(d, false) }, "Show only the opening"));
+/* The post as LinkedIn will show it, not editable: whole, or cut like in the feed. */
+const post = (d, slides, whole) => h("div", { class: "card" }, who(), (!whole && teaser(d)) || [h("p", { class: "words" }, marked(d, d.text)), !whole && less(d)], slides);
+
+/* A real quote on the page proves nothing by itself: it also has to say what the fact says. */
+const quoteNote = (d, c) => c.supported ? null
+  : c.supported === false ? h("p", { class: "doubt bad" }, icon("stop"), "The quote does not show this")
+  : h("p", { class: "doubt" }, icon("ask"), checkState(d) === "running" ? "Not checked yet" : "Not checked");
+const quotesWrong = (d) => (d.claims || []).filter((c) => c.supported === false).length;
+const quotesUnchecked = (d) => (d.claims || []).filter((c) => (c.supported ?? null) === null).length;
+const wrongText = (n) => (n === 1 ? "1 fact is not shown by its quote." : `${n} facts are not shown by their quotes.`);
+function facts(d) {
+  const list = d.claims || [], mine = ticks[d.id] || {};
+  const tally = h("span", { class: "quiet small num" });
+  const count = () => { const done = list.filter((c) => (ticks[d.id] || {})[c.claim]).length; tally.textContent = list.length ? `${done} of ${list.length}` : ""; const short = document.querySelector("#detail .tally"); if (short) short.textContent = `${done}/${list.length}`; };
+  count(); queueMicrotask(count);
+  return h("section", { class: "claims" },
+    h("div", { class: "head2" }, h("h3", { tabindex: "-1" }, "Facts to check"), tally),
+    d.edited && h("p", { class: "quiet small" }, "You edited this text. This list was made for the original, so facts you changed or added are not source-checked."),
+    list.length ? h("ul", {}, list.map((c, i) => {
+      const id = `fact-${d.id}-${i}`;
+      return h("li", { class: "check" }, h("input", { type: "checkbox", id, checked: Boolean(mine[c.claim]), onchange: (e) => { ticks[d.id] = { ...ticks[d.id], [c.claim]: e.target.checked }; saveTicks(); count(); } }),
+        h("label", { for: id }, c.claim),
+        h("div", { class: "proof" }, c.quote && h("q", { cite: safeUrl(c.url)?.href }, c.quote), quoteNote(d, c), link(c.url)));
+    })) : h("p", { class: "quiet" }, "No facts were listed for this draft. Read it with extra care."),
+    unproven(d).length > 0 && h("div", { class: "unproven" }, h("h4", {}, "No source found for"), h("ul", { class: "points" }, unproven(d).map((u) => h("li", { class: "bare" }, u.where !== "post" && h("strong", {}, placeOf(u) + ": "), u.text)))),
+    checkState(d) === "running" && h("p", { class: "status bare", role: "status" }, dot("busy"), h("span", {}, CHECKING + ".")),
+    checkState(d) === "missed" && h("div", { class: "unproven" }, h("p", {}, NOT_CHECKED, " Look at each one yourself, and for facts that are not in the list above.")));
+}
+/* Copies exactly what is stored; if the browser refuses, selects it on the page instead. */
+async function copyText(text, what, place) {
+  try { await navigator.clipboard.writeText(text); toast(what + " copied."); }
+  catch {
+    getSelection().selectAllChildren(document.querySelector(place));
+    toast("Your browser did not allow copying. The text is selected, so you can copy it yourself.");
+  }
+}
+const copyButton = (d) => button([icon("copy"), "Copy text"], () => copyText(d.text, "Text", "#detail p.words"), "", { "data-focus": "copy" });
+/* `pick` chooses the link, after checking that it has not run out. */
+async function download(d, pick) {
+  try { location.assign(pick(await getFiles(d))); } catch (error) { if (!(error instanceof Expired)) toast(error.message); }
+}
+const pdfButton = (d) => button([icon("save"), "Download slides (PDF)"], () => download(d, (f) => f.pdf_url), "main", { "data-focus": "pdf" });
+const singles = (d) => h("details", {}, h("summary", {}, "Single images instead"),
+  h("div", { class: "row" }, Array.from({ length: d.slide_count }, (_, n) => button("Slide " + (n + 1), () => download(d, (f) => f.download_urls[n]), "", { "aria-label": `Download slide ${n + 1}` }))));
+function handOver(d) {
+  return [h("p", { class: "quiet" }, "These steps take a minute:"),
+    h("ol", { class: "steps" },
+      h("li", {}, h("div", { class: "row" }, pdfButton(d))),
+      h("li", {}, h("div", { class: "row" }, copyButton(d))),
+      h("li", {}, h("p", {}, "On LinkedIn, start a post, choose More, then “Add a document”, and pick the PDF."), h("div", { class: "row" }, link(LINKEDIN, [icon("out"), "Open LinkedIn"], { class: "btn" }))),
+      h("li", {}, h("p", {}, "Use this document title: ", h("strong", { id: "doc-title" }, d.title)), h("div", { class: "row" }, button([icon("copy"), "Copy title"], () => copyText(d.title, "Title", "#doc-title")))),
+      h("li", {}, h("p", {}, "Paste the text and post it. Then come back and say so:"), h("div", { class: "row" }, button("I posted it", () => markPosted(d), "", { disabled: uiOf(d.id).busy, "data-focus": "posted" })))),
+    singles(d)];
+}
+const byHand = (d) => h("details", { open: unfolded.has("hand" + d.id), ontoggle: (e) => { if (e.target.parentNode.closest("details")) return; e.target.open ? unfolded.add("hand" + d.id) : unfolded.delete("hand" + d.id); } }, h("summary", {}, "Post it by hand instead"), handOver(d));
+const lookThere = () => [link(LINKEDIN, [icon("out"), "Open LinkedIn"], { class: "btn" }), link(BUFFER, [icon("out"), "Open Buffer"], { class: "btn" })];
+const decide = (d, u) => [errorLine(u), h("div", { class: "row" }, lookThere()), h("div", { class: "row" }, button("It was posted", () => resolvePost(d, true), "main", { disabled: u.busy, "data-focus": "was" }), button("It was not", () => resolvePost(d, false), "", { disabled: u.busy, "data-focus": "was-not" }))];
+/* A post on its way to LinkedIn, or one that did not get there. */
+function postNotice(e, u) {
+  const d = e.item;
+  const busyNote = (title, text) => h("div", { class: "note", role: "status" }, h("span", { class: "dot busy icon" }), h("h3", {}, title), h("p", { class: "quiet" }, text));
+  return {
+    approved: () => note("", "check", "Approved, not posted yet", h("p", { class: "quiet" }, "“Post to LinkedIn” shows everything once more before it posts."), byHand(d)),
+    refused: () => note("bad", "stop", "It was not posted", h("p", {}, d.post_error), h("p", {}, "You can try again. If the post is also shown as failed in Buffer, do not send it again there, or it may appear twice."), byHand(d)),
+    sending: () => busyNote("Sending to LinkedIn", "This takes up to a minute. You can leave this page."),
+    confirming: () => busyNote("Sent, waiting for LinkedIn", "Buffer has the post. This changes by itself when LinkedIn confirms it, usually within a few minutes."),
+    late: () => note("warn", "warn", "LinkedIn has not confirmed this post", h("p", {}, "Buffer took it, but does not say that it is on LinkedIn. Look there. If it is waiting or failed in Buffer, delete it there before you say that it was not posted, or it may appear twice."), decide(d, u)),
+    unclear: () => note("warn", "warn", "Is this post on LinkedIn?", h("p", {}, "The answer from Buffer did not arrive, so it may or may not be posted. It is not sent again by itself. Wait a minute, then look on LinkedIn and in Buffer. If it is waiting or failed in Buffer, delete it there before you say that it was not posted."), decide(d, u)),
+  }[e.state]();
+}
+function draftNotice(e, u) {
+  const d = e.item, stage = e.state;
+  const retry = () => button(u.busy ? "Starting" : "Try again", () => startRedraft(d, d.instructions || ""), "main", { disabled: u.busy, "data-focus": "retry" });
+  const restoreButton = () => d.slide_count > 0 && button("Keep the previous version", () => restore(d), "", { disabled: u.busy });
+  if (LOCKED.includes(stage)) return postNotice(e, u);
+  if (stage === "waiting") return note("", "history", waitText(d), d.instructions && h("p", {}, "You asked for: ", d.instructions),
+    h("p", { class: "quiet" }, "A new version is in line. Until it is written, this is the current text. ", d.uses === "claude" && FREE), errorLine(u), h("div", { class: "row" }, freeButton(e, u), restoreButton()));
+  if (stage === "rewriting") return h("div", { class: "note", role: "status" }, h("span", { class: "dot busy icon" }), h("h3", {}, "Writing a new version"), h("p", { class: "quiet" }, nowText(d, "Researching and writing"), ", ", minutes(d), ". Until it is done, this is the current text."));
+  if (stage === "stuck") return note("warn", "warn", "The rewrite has probably stopped", h("p", {}, "It is past its time limit."), errorLine(u), h("div", { class: "row" }, retry()));
+  if (stage === "unwritten") return note("bad", "stop", "The rewrite failed", h("p", {}, d.error, " The text below is the previous version."), errorLine(u),
+    h("div", { class: "row" }, retry(), freeButton(e, u), restoreButton(), button("Reject draft", () => askReject(d), "plain", { disabled: u.busy })));
+  if (d.error) return note("warn", "warn", "Look closely", h("p", {}, d.error));
+  return null;
+}
+function draftPage(e) {
+  const d = e.item, u = uiOf(d.id), editable = canEdit(d);
+  const checking = editable && checkState(d) === "running";
+  const edit = editable ? editOf(d) : null, conflict = edit && edit.version !== d.version;
+  const [, kind, label] = STATES[e.state];
+  const tag = h("span", { class: "tag", role: "status" });
+  const jump = (d.claims || []).length > 0 && h("button", { type: "button", class: "btn plain jump num", onclick: (event) => { const at = event.target.closest("article").querySelector(".claims"); at.scrollIntoView({ block: "start" }); at.querySelector("h3").focus({ preventScroll: true }); } }, "Facts ", h("span", { class: "tally" }));
+  let acts, body;
+
+  if (editable) {
+    const area = h("textarea", { class: "words", id: "text-" + d.id, "data-focus": "text", rows: 3, spellcheck: "true", disabled: u.busy, "aria-label": "Post text", "aria-describedby": "count-" + d.id });
+    area.value = edit ? edit.text : d.text;
+    const count = h("p", { class: "count num", id: "count-" + d.id }), opening = h("p", { class: "count num" });
+    const undo = button("Undo", () => { dropEdit(d.id); area.value = d.text; grow(area); if (conflict) render(); else { refresh(); renderNow(); } area.focus(); }, "edit", { disabled: u.busy });
+    const save = button(u.busy ? "Saving" : "Save changes", () => saveDraft(d), "main edit", { "data-focus": "save", title: "Ctrl or Cmd + S" });
+    const no = button("Reject", () => askReject(d), "plain other", { "data-focus": "reject" });
+    const again = button("Redraft", () => askRedraft(d), "other", { "data-focus": "redraft" });
+    const yes = button("Approve", () => askApprove(d), "main approve", { "data-focus": "approve" });
+    acts = h("div", { class: "acts row" }, no, again, undo, save, yes);
+    const refresh = () => {
+      const dirty = Boolean(editOf(d)), size = area.value.length, over = size > MAX;
+      count.textContent = `${size.toLocaleString()} of ${MAX.toLocaleString()} characters` + (over ? `. Shorten it by ${(size - MAX).toLocaleString()}.` : "");
+      count.classList.toggle("over", over);
+      const [long, words] = openingNote(d, area.value);
+      opening.textContent = words;
+      opening.classList.toggle("long", long);
+      acts.classList.toggle("dirty", dirty);
+      yes.classList.toggle("main", !dirty);
+      save.disabled = u.busy || over || !area.value.trim() || Boolean(conflict);
+      no.disabled = u.busy;
+      again.disabled = dirty || u.busy;
+      yes.disabled = dirty || u.busy || over || !d.slide_count || checking;
+      yes.title = dirty ? "Save or undo your changes first" : over ? "Shorten the post first" : !d.slide_count ? "There are no slides. Ask for a redraft." : checking ? CHECKING : "";
+      tag.replaceChildren(dot(dirty ? "off" : kind), dirty ? "Unsaved edits" : label);
+    };
+    area.addEventListener("input", () => { setEdit(d, area.value); grow(area); refresh(); renderNow(); });
+    area.addEventListener("keydown", (event) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") { event.preventDefault(); if (editOf(d) && !save.disabled) saveDraft(d); } });
+    body = h("div", {},
+      conflict && note("warn", "warn", "This draft changed somewhere else", h("p", {}, "It was changed in another tab or on another device while you were editing."),
+        h("div", { class: "row" }, button("Keep my text", () => { edits[d.id].version = d.version; saveEdits(); render(); }), button("Use the newer text", () => { dropEdit(d.id); render(); }))),
+      h("div", { class: "card" }, who(), (!edit && teaser(d)) || [area, count, opening, !edit && less(d)], slideShow(d)));
+    refresh();
+  } else {
+    body = post(d, slideShow(d), LOCKED.includes(e.state));
+    tag.replaceChildren(dot(kind), e.state === "waiting" ? "In line" : label);
+    if (["approved", "refused"].includes(e.state)) acts = h("div", { class: "acts row" },
+      button("Edit again", () => reopen(d), "", { disabled: u.busy, "data-focus": "reopen" }),
+      button("Post to LinkedIn", () => askPublish(d), "main", { disabled: u.busy, "data-focus": "publish" }));
+  }
+  return page(d.topic_title, [heading(d.topic_title), tag, jump, acts],
+    h("div", { class: "work" },
+      (editable || ["approved", "refused"].includes(e.state)) && errorLine(u),
+      checking && h("section", { class: "note", role: "status" }, h("span", { class: "dot busy icon" }), h("h3", {}, CHECKING), h("p", { class: "quiet" }, stepText(d.step) && stepText(d.step) + ". ", "You can approve this draft when the check is done. Until then you can read it, or reject it.")),
+      draftNotice(e, u),
+      body,
+      h("div", { class: "facts" },
+        facts(d),
+        (d.sources || []).length > 0 && h("section", {}, h("h3", {}, "Sources"), sourceList(d.sources)),
+        howResearched(d),
+        !["drafting", "waiting"].includes(d.status) && howMade(d),
+        d.title && h("section", {}, h("h3", {}, "Document title"), h("p", { class: "quiet" }, d.title)),
+        d.slide_count > 0 && h("section", {}, h("h3", {}, "Description of the slides"), h("p", { class: "quiet" }, d.alt), h("p", { class: "quiet small tail" }, "For people who cannot see them. If you post single images, add it as alt text.")))));
+}
+function historyPage({ item: d }) {
+  const posted = d.status === "posted";
+  return page(d.topic_title, [heading(d.topic_title), h("span", { class: "tag" }, dot(posted ? "" : "off"), posted ? "Posted" : "Rejected")],
+    h("div", { class: "work" }, post(d, slideShow(d), true), h("div", { class: "facts" },
+      posted && safeUrl(d.post_url) && h("div", { class: "row" }, link(d.post_url, [icon("out"), "See it on LinkedIn"], { class: "btn main" })),
+      h("section", {}, h("h3", {}, posted ? (d.post_url || d.buffer_post_id ? "Posted" : "Marked as posted") : "Rejected"), h("p", { class: "quiet" }, new Date(d.posted_at || d.updated_at).toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" }))),
+      posted && h("section", {}, h("h3", {}, "Need it again?"), h("div", { class: "row" }, copyButton(d), d.slide_count > 0 && pdfButton(d))),
+      howResearched(d), howMade(d))));
+}
+function renderDetail(open) {
+  const here = view(), items = [];
+  const add = (sig, make) => items.push({ key: open.id, sig, make });
+  if (here === "prompt" && state.topics && !state.prompt) items.push({ key: "bones", sig: here, make: () => h("div", { class: "read", "aria-hidden": "true" }, bones("w7", "w9", "w5", "tall")) });
+  else if (!state.topics) { if (!state.failed) items.push({ key: "bones", sig: here, make: () => h("div", { class: here === "topics" ? "read" : "work", "aria-hidden": "true" }, bones("w7", "w9", "w5", "tall")) }); }
+  else if (!open) items.push({ key: "nothing-" + here, sig: emptySig(), make: EMPTY[here] });
+  else if (open.id === "new") add([uiOf("new"), state.settings?.writer, state.settings?.claude], newTopicPage);
+  else if (open.id === "search") add([state.latest, state.latest && dayName(state.latest.started_at)], searchPage);
+  else {
+    const { cover_at, ...data } = open.item, u = uiOf(open.id);
+    if (here === "topics") add([data, u, state.settings?.writer, state.settings?.claude], () => topicPage(open));
+    else if (here === "prompt") {
+      const p = state.prompt, w = uiOf("prompt"), mine = mineOf(open.id);
+      if (PARTS[open.id]) add([w, p.parts[open.id], p.own, Boolean(mine) && mine.base !== p.parts[open.id], (state.drafts || []).filter((d) => d.status === "ready").map((d) => [d.id, d.topic_title]), state.settings?.writer, state.settings?.claude], () => partPage(open));
+      else if (data.version) add([data, u, p.version, data.saved_at && dayName(data.saved_at), Boolean(state.olds[data.version])], () => versionPage(open));
+      else add([data], () => lockedPage(open));
+    }
+    else if (here === "history") add([lean(data), dayName(data.updated_at)], () => historyPage(open));
+    else if (open.kind === "topic") add([data, u, open.state, open.state === "waiting" ? waitText(open.item) : minutes(open.item)], () => jobPage(open));
+    else { const e = editOf(open.item); add([lean(data), u, open.state, checkState(open.item), opened.has(open.id), phone.matches, open.state === "waiting" ? waitText(open.item) : open.state === "rewriting" && minutes(open.item), Boolean(e) && e.version !== open.item.version], () => draftPage(open)); }
+  }
+  sync($("detail"), items);
+}
+const lean = ({ cover_url, ...rest }) => rest;   // a newly signed link alone is no reason to redraw
+
+/* --- Actions --- */
+const STARTED = "In line. The draft will be under Drafts when it is written.";
+const pick = (t) => andMoveOn(t.id, () => act(t.id, async () => {
+  const angle = (typed[t.id] || "").trim();
+  const { topic } = await api("POST", `/api/topics/${t.id}/pick`, { ...(t.status === "suggested" ? { note: angle } : {}), ...ownWriter(t.id) });
+  put("topics", topic); setTyped(t.id, ""); toast(STARTED);
+}));
+const skip = (t) => andMoveOn(t.id, () => act(t.id, async () => { put("topics", (await api("POST", `/api/topics/${t.id}/skip`, {})).topic); toast({ failed: "Dropped.", picked: "Taken out of the line." }[t.status] || "Skipped."); }));
+const addTopic = () => act("new", async () => {
+  const { topic } = await api("POST", "/api/topics", { title: typed["new-title"] || "", url: typed["new-url"] || "", note: typed["new-note"] || "", ...ownWriter("new") });
+  put("topics", topic);
+  for (const name of ["title", "url", "note"]) setTyped("new-" + name, "");
+  toast(STARTED);
+  location.hash = "#drafts/" + topic.id;
+});
+const saveDraft = (d) => act(d.id, async () => {
+  const { draft } = await sendPast({ ...d, version: edits[d.id].version }, (version) => api("PUT", `/api/drafts/${d.id}`, { text: edits[d.id].text, hook: hookIn(d, edits[d.id].text), version }));
+  dropEdit(d.id); put("drafts", draft); toast("Changes saved.");
+});
+const reject = (d) => andMoveOn(d.id, () => act(d.id, async () => {
+  const { draft } = await sendPast(d, (version) => api("POST", `/api/drafts/${d.id}/reject`, { version }));
+  dropEdit(d.id); put("drafts", draft); toast("Rejected. It is kept in History.");
+}));
+const startRedraft = (d, instructions, writer = "") => act(d.id, async () => {
+  const { draft } = await sendPast(d, (version) => api("POST", `/api/drafts/${d.id}/redraft`, { instructions, version, ...(writer && { writer }) }));
+  setTyped("redraft-" + d.id, ""); delete ticks[d.id]; saveTicks();
+  put("drafts", draft); toast("In line for a new version.");
+});
+const restore = (d) => act(d.id, async () => {
+  put("drafts", (await api("POST", `/api/drafts/${d.id}/restore`, { version: d.version })).draft);
+  toast("Kept the previous version. You can edit or approve it.");
+});
+const useFree = ({ kind, id, item }) => act(id, async () => {
+  const data = await api("POST", `/api/${kind}s/${id}/free`, { version: item.version });
+  put(kind + "s", data[kind]); toast("The free model is writing it now.");
+});
+const reopen = (d) => act(d.id, async () => {
+  put("drafts", (await api("POST", `/api/drafts/${d.id}/reopen`, { version: d.version })).draft);
+  toast("You can edit it again. It needs a new approval afterwards.");
+});
+/* Posts once. The answer can take most of a minute; if it gets lost, the server still knows the state. */
+const publish = (d, channel) => act(d.id, async () => {
+  const u = uiOf(d.id);
+  u.sending = true;
+  render();
+  try {
+    const { draft } = await api("POST", `/api/drafts/${d.id}/publish`, { version: d.version, channel });
+    u.sending = false;
+    put("drafts", draft);
+    toast(draft.status === "posted" ? "It is on LinkedIn. You find it in History." : draft.status === "approved" ? "It was not posted." : draft.posting === "waiting" ? "Sent. Waiting for LinkedIn." : "It is not clear whether it was posted.");
+  } catch (error) { u.sending = false; setTimeout(load); throw error; }
+});
+async function checkPost(d) {
+  if (uiOf(d.id).busy) return;
+  try {
+    const { draft } = await api("POST", `/api/drafts/${d.id}/check`, {}), now = latest(d);
+    if (!now || now.version >= draft.version || uiOf(d.id).busy) return;
+    put("drafts", draft);
+    if (draft.status === "posted") toast("It is on LinkedIn. You find it in History.");
+    render(); schedule();
+  } catch { /* asked again with the next refresh */ }
+}
+const resolvePost = (d, posted) => {
+  const work = () => act(d.id, async () => {
+    put("drafts", (await api("POST", `/api/drafts/${d.id}/resolve`, { posted, version: d.version })).draft);
+    toast(posted ? "Marked as posted. It is in History." : "It is back under “Ready to post”.");
+  });
+  return posted ? andMoveOn(d.id, work) : work();
+};
+const markPosted = (d) => andMoveOn(d.id, () => act(d.id, async () => {
+  put("drafts", (await api("POST", `/api/drafts/${d.id}/posted`, { version: d.version })).draft);
+  toast("Marked as posted. It is in History.");
+}));
+
+/* --- The writing prompt --- */
+const loadPrompt = () => act("prompt", async () => { state.prompt = await api("GET", "/api/prompt"); });
+const loadVersion = (n) => act("v" + n, async () => { state.olds[n] = await api("GET", "/api/prompt/versions/" + n); });
+/* Saves every edited part as one new version. A part that was changed elsewhere first has to be looked at. */
+const savePrompt = () => act("prompt", async () => {
+  const send = async () => {
+    const parts = dirtyParts().filter((part) => mineOf(part).base === state.prompt.parts[part]);
+    if (!parts.length) throw new Error("This was changed somewhere else in the meantime. Look at it again.");
+    state.prompt = await api("PUT", "/api/prompt", { ...Object.fromEntries(parts.map((part) => [part, mineOf(part).text])), version: state.prompt.version });
+    for (const part of parts) setTyped("prompt-" + part, null);
+  };
+  try { await send(); }
+  catch (error) { if (!(error instanceof Conflict)) throw error; state.prompt = await api("GET", "/api/prompt"); await send(); }
+  toast("Saved. It counts from the next draft on.");
+});
+async function tryPrompt(id, writer) {
+  const d = latest({ id });
+  if (!d) return;
+  if (editOf(d)) { uiOf("prompt").error = "This draft has unsaved edits. Save or undo them first."; render(); return; }
+  if (await startRedraft(d, state.prompt.try_it, writer)) location.hash = "#drafts/" + id;
+  else { uiOf("prompt").error = uiOf(id).error; render(); }
+}
+
+/* --- My topics: searched one by one and used for ranking. Each change is saved at once. --- */
+const clearField = (name) => { $(name + "-new").value = ""; setTyped(name + "-new", ""); };
+async function getMine() {
+  try { return await api("GET", "/api/settings"); }
+  catch (error) { if (error instanceof Expired) throw error; return state.settings; }
+}
+/* `change` gets the newest list and returns the new one, so a change on another device is never lost. */
+let saving = Promise.resolve();           // quick changes wait for each other
+const saveMine = (name, change) => (saving = saving.then(() => saveOne(name, change)));
+async function saveOne(name, change) {
+  const send = async () => { state.settings = await api("PUT", "/api/settings", { [name]: change(state.settings[name]), version: state.settings.version }); };
+  const u = uiOf("mine");
+  if (!state.settings) return false;
+  u.error = "";
+  let ok = false;
+  try {
+    try { await send(); }
+    catch (error) { if (!(error instanceof Conflict)) throw error; state.settings = await api("GET", "/api/settings"); await send(); }
+    loadSeq++;                            // a list requested before this change is out of date
+    ok = true;
+  } catch (error) { if (!(error instanceof Expired)) u.error = error.message; }
+  render(); schedule();
+  return ok;
+}
+const same = (entry) => (other) => other.toLowerCase() === entry.toLowerCase();
+async function addMine(name, field) {
+  const entry = field.value.trim().replace(/\s+/g, " ");
+  if (!entry) return;
+  const known = state.settings?.[name].find(same(entry));
+  if (!known && !(await saveMine(name, (list) => (list.some(same(entry)) ? list : [...list, entry])))) return;
+  clearField(name);
+  if (name === "always") { state.mine = known || entry; ask(state.mine); }
+}
+async function dropMine(name, entry) {
+  if (!(await saveMine(name, (list) => list.filter((other) => !same(entry)(other))))) return;
+  if (name === "always") {
+    if (state.mine && same(entry)(state.mine)) state.mine = "";
+    state.queue = state.queue.filter((query) => !same(entry)(query));
+    kept.write("queue", state.queue);
+  }
+  toast(`“${entry}” removed.`);
+  render();
+  $(name === "always" ? "mine-title" : "skip-title").focus({ preventScroll: true });   // not the field: that opens a phone's keyboard
+}
+function renderMine() {
+  $("mine").hidden = view() !== "topics" || !state.settings;
+  if ($("mine").hidden) return;
+  const u = uiOf("mine"), { always, skip } = state.settings;
+  if (state.mine && !always.some(same(state.mine))) state.mine = "";      // removed on another device
+  const drop = (name, entry) => h("button", { type: "button", class: "drop", "aria-label": "Remove " + entry, title: "Remove", onclick: () => dropMine(name, entry) }, icon("cross"));
+  const choose = (entry) => { state.mine = state.mine === entry ? "" : entry; state.kind = ""; if (!phone.matches && !["", "new", "search"].includes(wanted())) history.replaceState(null, "", "#topics"); render(); };
+  sync($("always-list"), always.map((entry) => {
+    const on = state.mine === entry, n = (state.topics || []).filter((t) => t.status === "suggested" && from(t, entry)).length;
+    return { key: "mine-" + entry, sig: [on, n], make: () => h("li", { class: on ? "on" : null }, h("button", { type: "button", "aria-pressed": String(on), "data-focus": "chip", title: entry, onclick: () => choose(entry) }, h("span", { class: "txt" }, entry), n > 0 && h("b", { class: "num" }, n)), drop("always", entry)) };
+  }));
+  sync($("skip-list"), skip.map((entry) => ({ key: "skip-" + entry, sig: 0, make: () => h("li", {}, h("span", { title: entry }, h("span", { class: "txt" }, entry)), drop("skip", entry)) })));
+  $("skip-title").textContent = skip.length ? `Skip list (${skip.length})` : "Skip list";
+  $("mine-error").textContent = u.error || "";
+  $("once").hidden = !$("always-new").value.trim();
+}
+
+/* --- Search --- */
+/* The newest search, as recorded by the worker. The lists do not depend on it. It is large, so an old one is not asked for again. */
+const searchRuns = () => Boolean(state.latest && !state.latest.finished_at && !state.latest.stuck);
+const searching = () => Boolean(state.search) || searchRuns();
+async function getLatest() {
+  if (state.latest !== undefined && !searching() && wanted() !== "search") return state.latest;
+  try { return (await api("GET", "/api/searches/latest")).search; }
+  catch (error) { if (error instanceof Expired) throw error; return state.latest; }
+}
+/* After a search was asked for: follow the search that is newer than the one before the click. */
+function checkSearch() {
+  const s = state.search, found = state.latest;
+  if (!s) return;
+  if (found && found.id > s.after) {
+    if (searchRuns()) return;
+    state.search = null;
+    const picked = (found.candidates || []).filter((c) => c.picked).length;
+    toast(found.stuck || (found.error && !picked) ? "The search did not work." : picked ? plural(picked, "topic") + " found." : found.query ? `Nothing new found about “${found.query}”.` : "The search found nothing new.");
+  } else if ((Date.now() - s.at) / 1000 > SEARCH_START) {
+    state.search = null;
+    state.searchNote = "No new search was started. The same search may have run a few minutes ago. Wait a little and try again.";
+  }
+  kept.write("search", state.search);
+}
+function searchLine() {
+  const s = state.latest, total = s?.sources?.length || 0;
+  if (state.searchNote) return state.searchNote;
+  if (searchRuns() && stepText(s.steps?.at(-1))) return stepText(s.steps.at(-1)) + (s.query ? ` for “${s.query}”` : "") + ` ... ${s.by === "claude" ? "This can take 20 minutes" : "This takes a few minutes"}; you can leave this page.`;
+  if (searchRuns()) return `${s.query ? `Searching for “${s.query}”` + (total ? ` in ${plural(total, "source")}` : "") : total ? `Reading ${plural(total, "source")}` : "Looking for topics"} ... ${s.by === "claude" ? "This can take 20 minutes" : "This takes a few minutes"}; you can leave this page.`;
+  if (state.search) return state.search.query ? `Searching for “${state.search.query}” ...` : "Starting the search ...";
+  if (!s) return "";
+  const at = when(s.started_at).replace(/^(Today|Yesterday)/, (day) => day.toLowerCase()), read = s.sources?.filter((x) => !x.error).length;
+  if (s.stuck || s.error) return `The last search had a problem (${at}).`;
+  if (s.query && !(s.candidates || []).some((c) => c.picked)) return `Nothing new found about “${s.query}” (${at}).`;
+  return `Last search${s.query ? ` for “${s.query}”` : ""}: ${at}` + (total ? `, ${read === total ? plural(total, "source") : `${read} of ${total} sources`} read.` : ".");
+}
+function renderSearch() {
+  const waiting = state.queue.length ? ` Next: ${state.queue.map((q) => `“${q}”`).join(", ")}.` : "";
+  const again = state.mine && !asked(state.mine) && topicEntries().length > 0 ? state.mine : "";
+  const text = view() === "topics" ? searchLine() + waiting : "", busy = searching() && !state.searchNote;
+  sync($("search-state"), text ? [{ key: "line", sig: [text, busy, Boolean(state.latest), again], make: () => h("p", { class: "status" }, busy && dot("busy"), h("span", {}, text, " ", state.latest && h("a", { class: "link", href: "#topics/search", "data-focus": "searched" }, "What was searched"), again && [" · ", h("button", { type: "button", class: "link", "data-focus": "again", onclick: () => ask(again) }, "Search this now")])) }] : []);
+}
+/* Is this search running, or waiting for its turn? */
+const asked = (query) => state.queue.some(same(query)) || (searching() && same(query)(state.search ? state.search.query || "" : state.latest.query || ""));
+/* One search at a time; more of them wait here while the page is open. "" is the normal search. */
+function ask(query) {
+  if (query && asked(query)) return render();
+  if (!searching()) return search(query);
+  state.queue.push(query);
+  kept.write("queue", state.queue);
+  render();
+}
+async function search(query) {
+  state.searchNote = "";
+  state.search = { after: "~", at: Date.now(), query };     // sorts after every id until the newest is known
+  render();
+  try {
+    state.latest = (await api("GET", "/api/searches/latest")).search;
+    if (searchRuns()) {                   // started by the daily schedule or on another device
+      state.search = null;
+      if (query && !same(query)(state.latest.query || "")) { state.queue.unshift(query); kept.write("queue", state.queue); }
+      render(); schedule();
+      return;
+    }
+    state.search.after = state.latest?.id || "";
+    await api("POST", "/api/discover", query ? { query } : {}); kept.write("search", state.search); }
+  catch (error) { state.search = null; if (!(error instanceof Expired)) state.searchNote = error.message; }
+  render(); schedule();
+}
+
+/* --- Dialogs --- */
+const sheet = $("dialog");
+function openDialog(kind, content, focus) {
+  sheet.className = kind;
+  sheet.replaceChildren(...content);
+  sheet.showModal();
+  focus.focus();
+}
+const title = (text) => h("h2", { id: "dialog-title" }, text);
+sheet.addEventListener("cancel", (e) => { if (sheet.dataset.busy) e.preventDefault(); });
+sheet.addEventListener("click", (e) => { if (e.target === sheet && !sheet.dataset.busy && !sheet.classList.contains("post")) sheet.close(); });
+
+function askRedraft(d) {
+  const area = remember("redraft-" + d.id, h("textarea", { class: "field", id: "how", maxlength: 2000, required: true, placeholder: "For example: shorter, and open with the price change" }));
+  const writer = writerChoice("redraft");
+  openDialog("", [h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); if (!area.value.trim()) return; sheet.close(); startRedraft(d, area.value, writer.value()); setTyped("writer-redraft", ""); } },
+    title("Write a new version"),
+    h("div", {}, h("label", { class: "name", for: "how" }, "What should change?"), area),
+    writer.node,
+    h("p", { class: "quiet small" }, "The new version replaces this text and all slides. It joins the line."),
+    h("div", { class: "row" }, button("Cancel", () => sheet.close()), h("button", { class: "btn main", type: "submit" }, "Write a new version")))], area);
+}
+function askReject(d) {
+  const keep = button("Keep it", () => sheet.close());
+  openDialog("", [h("div", { class: "form" }, title("Reject this draft?"), h("p", { class: "quiet" }, "It moves to History and can no longer be posted. This cannot be undone."),
+    h("div", { class: "row" }, keep, button("Reject draft", () => { sheet.close(); reject(d); }, "danger")))], keep);
+}
+function askApprove(d) {
+  const list = d.claims || [], left = list.filter((c) => !(ticks[d.id] || {})[c.claim]).length;
+  const error = h("p", { class: "wrong", role: "alert" }), hold = h("p", { class: "quiet small", role: "status" });
+  const no = button("Not yet", () => sheet.close());
+  const yes = button("Yes, approve it", approve, "main", { disabled: true });
+  const loose = unproven(d).length, wrong = quotesWrong(d), unsure = quotesUnchecked(d);
+  const unseen = d.slide_count - (seen[d.id]?.slides === slidesOf(d) ? seen[d.id].at.length : 0);
+  let shown = false, armed = false;
+  const check = () => {
+    if (sheet.dataset.busy) return;
+    yes.disabled = !(shown && armed);     // nobody can approve slides that are not on the screen
+    hold.textContent = shown ? "" : "You can approve this once every slide is shown.";
+  };
+  const preview = h("div", { class: "view", tabindex: "0", role: "region", "aria-label": "The post, exactly as you approve it" }, post(d, slideSheet(d, (ready) => { shown = ready; check(); }), true));
+  setTimeout(() => { armed = true; check(); }, 600);   // a double tap on Approve must not land here
+  async function approve() {
+    yes.disabled = no.disabled = true;
+    yes.textContent = "Approving";
+    sheet.dataset.busy = "1";
+    error.textContent = "";
+    try {
+      // The version pins exactly the text and slides shown here; the server refuses any other.
+      const { draft } = await api("POST", `/api/drafts/${d.id}/approve`, { version: d.version });
+      delete sheet.dataset.busy;
+      sheet.close();
+      put("drafts", draft); toast("Approved. You can post it now."); go(d.id);
+      render(); schedule();
+      $("detail").querySelector("[data-focus=publish]")?.focus();
+    } catch (problem) {
+      delete sheet.dataset.busy;
+      if (problem instanceof Expired) return;
+      if (problem instanceof Conflict) {
+        sheet.close();
+        uiOf(d.id).error = problem.message;
+        await load();
+        render();
+        return;
+      }
+      error.textContent = problem.message;
+      yes.textContent = "Yes, approve it";
+      yes.disabled = no.disabled = false;
+    }
+  }
+  openDialog("post", [h("div", { class: "last" }, preview, h("div", { class: "ask" },
+    title("Approve this post?"),
+    h("p", { class: "goes quiet" }, "This fixes the text and slides. Nothing is posted yet: that is a separate step, with one more look."),
+    h("ul", { class: "points" },
+      h("li", {}, icon("image"), h("p", {}, h("strong", {}, "Document title: "), d.title || d.topic_title)),
+      unseen > 0 && h("li", { class: "warn" }, icon("warn"), h("p", {}, unseen === 1 ? "You have not looked at 1 slide in full size." : `You have not looked at ${unseen} slides in full size.`)),
+      left > 0 ? h("li", { class: "warn" }, icon("warn"), h("p", {}, left === 1 ? "1 fact is not ticked as checked." : `${left} facts are not ticked as checked.`))
+        : list.length > 0 && h("li", {}, icon("check"), h("p", {}, "All facts are ticked as checked.")),
+      wrong > 0 && h("li", { class: "warn" }, icon("warn"), h("p", {}, wrongText(wrong))),
+      unsure > 0 && h("li", { class: "warn" }, icon("warn"), h("p", {}, unsure === 1 ? "1 fact was not checked against its quote." : `${unsure} facts were not checked against their quotes.`)),
+      loose > 0 && h("li", { class: "warn" }, icon("warn"), h("p", {}, unprovenCount(d))),
+      !d.unproven_checked && h("li", { class: "warn" }, icon("warn"), h("p", {}, NOT_CHECKED)),
+      d.edited && h("li", { class: "warn" }, icon("warn"), h("p", {}, "Your own edits are not source-checked."))),
+    h("div", { class: "do" },
+      d.cover_url && h("div", { class: "glance" }, thumb(d), h("p", { class: "small quiet" }, left > 0 ? `${left} of ${list.length} facts not ticked. ` : "", wrong > 0 ? `${wrong} not shown by the quote. ` : "", loose > 0 ? `${loose} without a source. ` : !d.unproven_checked && "Facts not checked. ", `Scroll to see all ${d.slide_count} slides.`)),
+      error, hold, yes, no)))], no);
+}
+/* The last look. Only the button in here can post anything. */
+function askPublish(d) {
+  const info = h("div", { class: "form as", role: "status" }, h("p", { class: "quiet" }, "Asking Buffer for your LinkedIn profile ..."));
+  const hold = h("p", { class: "quiet small", role: "status" });
+  const no = button("Not yet", () => sheet.close());
+  const yes = button("Post to LinkedIn now", () => { if (yes.disabled) return; yes.disabled = true; sheet.close(); publish(d, profile.channel); }, "main", { disabled: true });
+  let shown = false, armed = false, profile = null;
+  const usable = () => Boolean(profile && profile.connected && !profile.problem);
+  const check = () => {
+    yes.disabled = !(shown && armed && usable());
+    hold.textContent = shown ? "" : "You can post this once every slide is shown.";
+  };
+  const preview = h("div", { class: "view", tabindex: "0", role: "region", "aria-label": "The post, exactly as it is sent" }, post(d, slideSheet(d, (ready) => { shown = ready; check(); }), true));
+  setTimeout(() => { armed = true; check(); }, 600);   // a double tap on Post must not land here
+  async function connect() {
+    try { profile = await api("GET", "/api/linkedin"); }
+    catch (error) { if (error instanceof Expired) return; profile = { connected: true, problem: error.message }; }
+    if (!profile.connected) info.replaceChildren(note("", "ask", "LinkedIn is not connected yet", h("p", {}, "Posting goes through Buffer, which has a free plan. Use your personal accounts."),
+      h("ol", { class: "steps" }, h("li", {}, h("p", {}, "In Buffer, connect your own LinkedIn profile.")),
+        h("li", {}, h("p", {}, "In Buffer’s settings under API, make a key with posts:read, posts:write, account:read and assets:write.")),
+        h("li", {}, h("p", {}, "On your Mac, start this program again: it asks for the key. On AWS, follow docs/SETUP.md."))),
+      h("div", { class: "row" }, link(BUFFER, [icon("out"), "Open Buffer"], { class: "btn" }))));
+    else if (profile.problem) info.replaceChildren(note("bad", "stop", "Posting is not possible now", profile.name && h("p", {}, profile.name), h("p", {}, profile.problem),
+      h("div", { class: "row" }, button("Try again", () => { profile = null; check(); info.replaceChildren(h("p", { class: "quiet" }, "Asking Buffer again ...")); connect(); }), link(BUFFER, [icon("out"), "Open Buffer"], { class: "btn" }))));
+    else info.replaceChildren(h("ul", { class: "points" }, h("li", {}, icon("person"), h("p", {}, h("strong", {}, "Posts as: "), link(profile.link, profile.name) || profile.name)),
+      h("li", {}, icon("image"), h("p", {}, h("strong", {}, "Document title: "), d.title || d.topic_title))));
+    check();
+  }
+  connect();
+  openDialog("post", [h("div", { class: "last" }, preview, h("div", { class: "ask" },
+    title("Post this to LinkedIn?"),
+    h("p", { class: "goes quiet" }, "It is published right away, and everyone can see it. This program cannot take it back."),
+    info,
+    h("div", { class: "do" }, hold, yes, no)))], no);
+}
+function askMenu() {
+  const choice = (name) => button([icon(name), THEMES[name]], () => { setTheme(name); sheet.close(); }, theme === name ? "main" : "", { "aria-pressed": String(theme === name) });
+  const close = button("Close", () => sheet.close());
+  openDialog("", [h("div", { class: "form" }, title("More"), h("div", {}, h("p", { class: "quiet small" }, "Theme"), h("div", { class: "row" }, Object.keys(THEMES).map(choice))),
+    h("div", { class: "row" }, h("a", { class: "btn", href: "#prompt", onclick: () => sheet.close() }, icon("tune"), "Writing prompt"), button([icon("leave"), "Sign out"], logout), close))], close);
+}
+
+/* --- Frame --- */
+function render() {
+  if ($("app").hidden) return;
+  renderWriter(); renderMine(); renderKinds();            // first, because it may end a filter
+  const list = entries(), open = state.topics ? chosen(list) : null;
+  $("app").classList.toggle("open", Boolean(open) && Boolean(wanted()));
+  document.title = VIEWS[view()] + " - Post desk";
+  document.querySelectorAll("nav li a, .tabs a").forEach((a) => (a.hash === "#" + view() ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current")));
+  const count = { topics: (state.topics || []).filter((t) => t.status === "suggested").length, drafts: draftEntries().filter((e) => !["In progress", "In line", "On its way"].includes(e.group)).length };
+  document.querySelectorAll("[data-count]").forEach((n) => { n.textContent = count[n.dataset.count] || ""; });
+  renderSearch(); renderList(list, open); renderDetail(open);
+}
+/* Only the list: used while typing in the open draft. */
+function renderNow() { const list = entries(); renderList(list, chosen(list)); }
+
+let lastHash = location.hash;
+addEventListener("hashchange", () => {
+  const [oldView, oldId] = lastHash.slice(1).split("/");
+  lastHash = location.hash;
+  if (sheet.open && !sheet.dataset.busy) sheet.close();
+  render();
+  if (wanted() === "search") load();
+  if (view() === "prompt" && (oldView !== "prompt" || !state.prompt)) loadPrompt();
+  const detailTitle = $("detail").querySelector("h2");
+  if ((oldView || "topics") !== view()) { $("list-scroll").scrollTop = 0; if (!wanted()) $("heading").focus({ preventScroll: true }); }
+  if (wanted() === "new") $("new-title")?.focus();
+  else if (phone.matches && wanted()) detailTitle?.focus({ preventScroll: true });
+  else if (phone.matches && oldId) (rowLink(oldId) || $("heading")).focus({ preventScroll: true });
+});
+phone.addEventListener("change", render);
+
+/* J and K move through the list. No single key approves, posts, skips or rejects. */
+addEventListener("keydown", (event) => {
+  const step = { j: 1, k: -1 }[event.key.toLowerCase()];
+  if (!step || event.metaKey || event.ctrlKey || event.altKey || sheet.open || $("app").hidden || phone.matches || event.target.closest("input, textarea, select")) return;
+  const list = entries(), at = list.findIndex((e) => e.id === chosen(list)?.id);
+  const next = list[Math.max(0, Math.min(list.length - 1, at + step))];
+  if (!next) return;
+  event.preventDefault();
+  go(next.id);
+  const a = rowLink(next.id);
+  a.focus({ preventScroll: true });
+  a.closest("li").scrollIntoView({ block: "nearest" });
+});
+
+/* On phones the on-screen keyboard covers the page; keep the action bar above it. */
+if (window.visualViewport) {
+  const fit = () => {
+    const v = visualViewport, covered = phone.matches && v.scale === 1 && innerHeight - v.height > 80;
+    if (covered) { $("app").style.setProperty("--seen", v.height + "px"); $("app").style.top = v.offsetTop + "px"; }
+    else { $("app").style.removeProperty("--seen"); $("app").style.top = ""; }
+  };
+  visualViewport.addEventListener("resize", fit);
+  visualViewport.addEventListener("scroll", fit);
+}
+
+function showLogin(why) {
+  clearTimeout(timer);
+  loadSeq++;
+  delete sheet.dataset.busy;
+  if (sheet.open) sheet.close();
+  if (why) $("login-why").textContent = why;
+  $("app").hidden = true;
+  $("login").hidden = false;
+  $("passphrase").focus();
+}
+$("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const submit = event.target.querySelector("button");
+  submit.disabled = true;
+  $("login-error").textContent = "";
+  try { await api("POST", "/api/login", { passphrase: $("passphrase").value }); $("passphrase").value = ""; start(); }
+  catch (error) { $("login-error").textContent = error.message; $("passphrase").select(); }
+  submit.disabled = false;
+});
+async function logout() {
+  try { await api("POST", "/api/logout", {}); } catch (error) { toast(error.message); return; }
+  sessionStorage.clear();
+  location.reload();
+}
+function start() {
+  $("login").hidden = true;
+  $("app").hidden = false;
+  render();
+  load();
+  if (view() === "prompt") loadPrompt();
+}
+for (const name of ["always", "skip"]) {
+  const field = remember(name + "-new", $(name + "-new"));
+  $(name + "-form").addEventListener("submit", (event) => { event.preventDefault(); addMine(name, field); });
+}
+$("always-new").addEventListener("input", renderMine);
+$("once").firstChild.addEventListener("click", () => { const query = $("always-new").value.trim(); if (query) { clearField("always"); ask(query); } });
+document.querySelectorAll("[data-icon]").forEach((n) => n.prepend(icon(n.dataset.icon)));
+document.querySelectorAll("[data-do]").forEach((n) => n.addEventListener("click", { theme: nextTheme, menu: askMenu, logout }[n.dataset.do]));
+setTheme(theme);
+start();
+</script>
+</body>
+</html>

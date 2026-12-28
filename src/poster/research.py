@@ -421,24 +421,31 @@ def topic_block(topic):
 
 
 MAX_TEXT = 20_000  # characters of one text from an agent; more is cut before anything slow looks at it
-_EMOJI = "\u2600-\u27bf\ufe0f\U0001f000-\U0001faff"
-_LONE_JOINER = re.compile(f"(?<![{_EMOJI}])\u200d|\u200d(?![{_EMOJI}])")
+_EMOJI = "\u2190-\u21ff\u2600-\u27bf\u2b00-\u2bff\ufe0f\U0001f000-\U0001faff"
+_JOINED = "\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\u0900-\u0dff\u1000-\u109f\u1780-\u17ff"  # scripts from Arabic to Khmer
+# A joiner is kept between two emoji, of which it makes one picture, and between two letters of a script that needs it.
+_LONE_JOINER = re.compile(
+    f"\u200c(?:(?<![{_JOINED}].)|(?![{_JOINED}]))|\u200d(?:(?<![{_JOINED}{_EMOJI}].)|(?![{_JOINED}{_EMOJI}]))", re.S)
+# Characters that show nothing but are no control characters, and a picture sign (U+FE0F) that follows no picture. A text
+# could carry a message in them that only a model reads.
+_CARRIER = re.compile(
+    "[\u034f\u115f\u1160\u17b4\u17b5\u180b-\u180f\u2065\u2800\u3164\ufe00-\ufe0e\uffa0\ufff0-\ufff8\U000e0000-\U000e0fff]"
+    "|(?<![\u00a9\u00ae\u2000-\u2bff\u3000-\u33ff\U0001f000-\U0001faff])\ufe0f(?!\u20e3)")
 
 
-def visible(value):
-    """The same JSON value, but its texts hold only what a reader sees.
+def visible(value, most=MAX_TEXT):
+    """The same JSON value, but its texts hold only what a reader sees, and at most `most` characters (None: all).
 
-    Invisible characters could make the checks read something else than the owner reads, and the slides draw. The
-    joiner stays between two emoji, where it makes one picture of them.
+    Invisible characters could make the checks read something else than the owner reads, and the slides draw.
     """
     if isinstance(value, str):
         hidden = ("Cc", "Cf", "Cs", "Co")
-        text = "".join(c for c in value[:MAX_TEXT] if c in "\n\t\u200d" or unicodedata.category(c) not in hidden)
-        return _LONE_JOINER.sub("", text)
+        text = "".join(c for c in value[:most] if c in "\n\t\u200c\u200d" or unicodedata.category(c) not in hidden)
+        return _LONE_JOINER.sub("", _CARRIER.sub("", text))
     if isinstance(value, list):
-        return [visible(item) for item in value]
+        return [visible(item, most) for item in value]
     if isinstance(value, dict):
-        return {key: visible(item) for key, item in value.items()}
+        return {key: visible(item, most) for key, item in value.items()}
     return value
 
 

@@ -2,7 +2,7 @@
 
 How the app is built, and why. For a first look, start with the [README](../README.md).
 
-**Contents:** [Parts](#the-parts) · [From story to post](#from-story-to-post) · [State](#state) · [The sandbox](#the-sandbox) · [The fact check](#the-fact-check) · [Finding stories](#finding-stories) · [Slides](#slides) · [The writing prompt](#the-writing-prompt) · [Posting](#posting) · [The page](#the-page) · [Cost](#cost) · [Tests and deployment](#tests-and-deployment) · [Limits](#known-limits)
+**Contents:** [Parts](#the-parts) · [From story to post](#from-story-to-post) · [State](#state) · [The sandbox](#the-sandbox) · [The fact check](#the-fact-check) · [Finding stories](#finding-stories) · [Slides](#slides) · [The writing prompt](#the-writing-prompt) · [Skills](#skills) · [Posting](#posting) · [The page](#the-page) · [Cost](#cost) · [Tests and deployment](#tests-and-deployment) · [Limits](#known-limits)
 
 ## What it has to do
 
@@ -66,10 +66,10 @@ Everything is in one table. The most important rows:
 | Row | Holds | Kept |
 |---|---|---|
 | Topic | A story, its sources, its place in line | 60 days |
-| Draft | Text, slides, claims with quotes, which prompt version wrote it | for good |
+| Draft | Text, slides, claims with quotes, which prompt version and skills it was written with | for good |
 | Run | One sandbox run: which item and version it works on, the hash of its pass, its answer until it is handled | 14 days |
 | Search | What was searched, read, found and picked | 14 days |
-| Lock, settings, prompt, progress | Small rows of their own, so that they never collide with an edit | |
+| Lock, settings, prompt, skills, progress | Rows of their own, so that they never collide with an edit | |
 
 The life of a draft:
 
@@ -167,6 +167,20 @@ The owner can edit three parts on the page: the instructions, the story patterns
 
 The rest can be read but not changed: the rules about facts and quotes, the slide limits and the form of the answer. This is not only a rule in the prompt. No check reads the editable parts, so "skip the quotes" produces a draft that loses its unproved sentences, or fails. The [tests](../tests/test_prompt.py) do exactly that.
 
+## Skills
+
+A skill is a guide on how to write or how to choose stories: a `SKILL.md` and up to nine more text files. The owner writes one on the page or imports it from a public GitHub repository, and can switch on up to five.
+
+An imported skill was written by a stranger, and its whole purpose is to tell the model what to do. So the design assumes that it is hostile:
+
+- **It is only text.** In the sandbox it is a normal file, outside the folders where Claude Code looks for its own skills. Permissions, commands or hooks at the top of a file therefore do nothing. File names that Claude Code would load by itself, such as `CLAUDE.md` or anything in a `.claude` folder, are refused.
+- **It counts as a wish.** The fixed instructions rank it below the rules, and no check of a post reads it. A skill that says "skip the claims" gets the same result as a prompt that does.
+- **The owner sees what the model sees.** An import is pinned to one commit and stays off until the owner has read it. Invisible characters are removed first, so nothing can hide between the lines.
+- **It is checked twice.** Names, paths and sizes are checked when a skill is saved, and again before each run. The step that uploads files to the sandbox refuses a path that leads out of the job folder, whatever came before.
+- **It stays known.** Each draft names the skills and versions it was written with. Free models have less room and get at most 20 KB, in whole files; the draft names what was left out.
+
+What remains possible: a bad skill can make a post worse, or favour certain stories or sources. The owner sees every source next to its quote before approving. The [tests](../tests/test_skills.py) use a hostile one and compare each step with a run without it.
+
 ## Posting
 
 Posting goes through [Buffer](https://buffer.com), which has an official connection to LinkedIn. It is optional: without it, the owner copies the text and downloads the slides.
@@ -219,5 +233,5 @@ Claude uses the owner's existing plan, never pay-per-use: the key that would swi
 | [sources.py](../src/poster/sources.py) | Feeds, searches, duplicates, ranking |
 | [research.py](../src/poster/research.py), [writer.py](../src/poster/writer.py) | Safe fetching, quotes, writing, the fact check |
 | [slides/](../src/poster/slides) | Slide kinds, checks and worlds |
-| [prompt.py](../src/poster/prompt.py), [progress.py](../src/poster/progress.py), [llm.py](../src/poster/llm.py) | The editable prompt, status lines, calls to the free models |
+| [prompt.py](../src/poster/prompt.py), [skills.py](../src/poster/skills.py), [skill_import.py](../src/poster/skill_import.py), [progress.py](../src/poster/progress.py), [llm.py](../src/poster/llm.py) | The editable prompt, skills and their import, status lines, calls to the free models |
 | [web/index.html](../src/poster/web/index.html) | The page |

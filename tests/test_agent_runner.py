@@ -156,12 +156,23 @@ def test_missing_claude(play, api):
                           "notes": "", "research": NOTHING}
 
 
-def test_timeout_ends_claude_and_what_it_started(play, api, tmp_path):
-    start = time.monotonic()
+def test_timeout_ends_claude_and_what_it_started(play, api, monkeypatch, tmp_path):
+    started, start = tmp_path / "job/child", time.monotonic()
+
+    class TimeIsUp(subprocess.Popen):
+        """The minute is over as soon as Claude has begun, however slow this computer is."""
+        def wait(self, timeout=None):
+            if timeout == 60:
+                while not (started.exists() and started.read_text()):
+                    assert time.monotonic() - start < 30
+                    time.sleep(0.01)
+                raise subprocess.TimeoutExpired("claude", timeout)
+            return super().wait(timeout)
+
+    monkeypatch.setattr(runner.subprocess, "Popen", TimeIsUp)
     play([INIT], "import subprocess\nopen('notes.md', 'w').write('half read')\n"
-         "child = subprocess.Popen(['sleep', '60'])\nopen('child', 'w').write(str(child.pid))\ntime.sleep(60)",
-         minutes=1 / 60)
-    assert time.monotonic() - start < 8
+         "child = subprocess.Popen(['sleep', '60'])\nopen('child', 'w').write(str(child.pid))\ntime.sleep(60)", minutes=1)
+    assert time.monotonic() - start < 50  # nobody waited for its end
     assert "did not finish within" in api.sent()["error"] and api.sent()["notes"] == "half read"
     time.sleep(0.1)
     child = (tmp_path / "job/child").read_text()
@@ -256,7 +267,7 @@ def test_progress_is_a_code_and_two_counts(play, api, monkeypatch):
     play(WORK, f"time.sleep(1.2); print({json.dumps(json.dumps(OK))})", progress_url=api.url.replace("result", "progress"))
     told = [json.loads(body) for path, _, body in api.calls if path.endswith("/progress")]
     assert told[-2:] == [{"run_id": RUN, "code": code, "pages": 1, "searches": 1} for code in ("claude_reading", "claude_writing")]
-    assert len(told) <= 3  # only what is new is sent, not one every time
+    assert all(a != b for a, b in zip(told, told[1:]))  # only what is new is sent, not one every time
     assert {authorization for _, authorization, _ in api.calls} == {f"Bearer {PASS}"}
     path, _, body = api.calls[-1]
     assert path.endswith("/result") and json.loads(body)["outcome"] == "ok"  # and the pass still works for the answer

@@ -326,3 +326,83 @@ def test_a_search_keeps_at_most_60_stories_and_every_picked_one():
     first = store.put_search({"candidates": stories})["candidates"]
     assert store.update_search(store.latest_search()["id"], candidates=stories)["candidates"] == first
     assert len(first) == 60 and [s["title"] for s in first[:6]] == ["70", "71", "72", "73", "74", "0"]
+
+
+# --- skills ---
+
+
+def skill(name="plain-words", text="Use short words.", job="both", **more):
+    return {"name": name, "title": name.title(), "description": "", "when": "", "for": job, "files": {"SKILL.md": text}, **more}
+
+
+def test_a_skill_from_the_first_save_to_its_deletion():
+    assert store.list_skills() == store.skills_for("draft") == [] and store.get_skill("plain-words") is None
+    first = store.put_skill(skill(source_url="https://github.com/a/b"), 0)
+    assert (first["version"], first["on"], first["files"]) == (1, False, {"SKILL.md": "Use short words."})
+    assert store.put_skill(skill(), 0) is None and store.put_skill(skill(), 7) is None and store.switch_skill("plain-words", True, 7) is None
+    assert store.switch_skill("plain-words", True, 1)["on"]
+    second = store.put_skill(skill(text="é"), 1)
+    assert second["on"] and [v["version"] for v in second["versions"]] == [2, 1]
+    assert store.get_skill("plain-words", 1)["files"] == first["files"] and store.get_skill("plain-words", 3) is None
+    [listed] = store.list_skills()
+    assert listed["sizes"] == {"SKILL.md": 2} and "files" not in listed
+    assert store.skills_for("draft") == store.skills_for("topics") == [{**skill(text="é"), "version": 2}]
+    assert not store.delete_skill("plain-words", 1) and store.delete_skill("plain-words", 2) and not store.delete_skill("plain-words", 2)
+    assert store.list_skills() == store.skills_for("draft") == [] and store.get_skill("plain-words") is None
+    rows = store._table().query(KeyConditionExpression="pk = :pk", ExpressionAttributeValues={":pk": "SKILL"})["Items"]
+    texts = [row for row in rows if row["sk"] != "index"]
+    assert len(texts) == 2 and all(row["files"] == {} and row["ttl"] <= time.time() for row in texts)
+    again = store.put_skill(skill(), 0)
+    assert again["version"] == 3 and not again["on"]  # a draft that names version 1 never means this one
+
+
+def test_skills_are_given_only_for_their_job():
+    for name, job in (("b", "draft"), ("a", "both"), ("c", "topics")):
+        store.put_skill(skill(name, job=job), 0)
+        store.switch_skill(name, True, 1)
+    store.put_skill(skill("off"), 0)
+    assert [s["name"] for s in store.skills_for("draft")] == ["a", "b"] and [s["name"] for s in store.skills_for("topics")] == ["a", "c"]
+
+
+def test_the_limits_of_skills():
+    for n in range(12):
+        store.put_skill(skill(f"s{n}", text="x" * 24_000), 0)
+    with pytest.raises(store.SkillLimit, match="at most 12"):
+        store.put_skill(skill("one-more"), 0)
+    for n in range(4):
+        store.switch_skill(f"s{n}", True, 1)
+    with pytest.raises(store.SkillLimit, match="100 KB"):
+        store.switch_skill("s4", True, 1)
+    with pytest.raises(store.SkillLimit, match="100 KB"):
+        store.put_skill(skill("s0", text="x" * 30_000), 1)
+    assert store.get_skill("s0")["version"] == 1
+    for n in range(5, 7):
+        store.put_skill(skill(f"s{n}"), 1)
+    store.switch_skill("s5", True, 2)
+    with pytest.raises(store.SkillLimit, match="At most 5"):
+        store.switch_skill("s6", True, 2)
+    assert len(store.skills_for("draft")) == 5
+
+
+def test_only_the_newest_versions_of_a_skill_are_kept():
+    for n in range(12):
+        saved = store.put_skill(skill(text=f"text {n + 1}"), n)
+    assert [v["version"] for v in saved["versions"]] == list(range(12, 2, -1))
+    assert store.get_skill("plain-words", 2) is None and store.get_skill("plain-words", 3)["files"] == {"SKILL.md": "text 3"}
+
+
+def test_two_changes_of_skills_at_once(monkeypatch):
+    store.put_skill(skill("a"), 0)
+    real, between = store._conditional_update, [lambda: store.put_skill(skill("b"), 0)]
+
+    def slow(**update):
+        if between:
+            between.pop()()  # somebody else is faster
+        return real(**update)
+
+    monkeypatch.setattr(store, "_conditional_update", slow)
+    assert store.put_skill(skill("a", text="new"), 1)["version"] == 2  # another skill does not matter
+    assert [s["name"] for s in store.list_skills()] == ["a", "b"]
+    between.append(lambda: store.put_skill(skill("a", text="theirs"), 2))
+    assert store.put_skill(skill("a", text="mine"), 2) is None
+    assert store.get_skill("a")["files"] == {"SKILL.md": "theirs"}

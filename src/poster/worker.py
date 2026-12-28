@@ -12,7 +12,7 @@ import time
 import traceback
 from datetime import datetime, timedelta, timezone
 
-from . import config, progress, prompt, research, sandbox, slides, sources, store, writer
+from . import config, progress, prompt, research, sandbox, skills, slides, sources, store, writer
 from .llm import Models, PosterError, readable
 
 RUN_SECONDS = 840
@@ -124,9 +124,9 @@ def _researched(item, seen, facts=None):
     return {**research.merge_seen(before, seen), "facts": before.get("facts", 0) if facts is None else len(facts)}
 
 
-def _save(kind, item, draft_id, post, facts, version, seen=None):
+def _save(kind, item, draft_id, post, facts, made_with, seen=None):
     """Store a finished post. A redraft goes into its own draft, a topic gets a new one with `draft_id`.
-    `version`: of the prompt it was written with. `seen`: what was searched and read for it.
+    `made_with`: {prompt_version, skills} it was written with. `seen`: what was searched and read for it.
     _verify() has to follow: until then no claim is known to be true."""
     fields = {
         **{name: post[name] for name in ("pattern", "hook", "text", "title", "slides", "alt", "objects", "claims",
@@ -135,7 +135,7 @@ def _save(kind, item, draft_id, post, facts, version, seen=None):
         "error": post["warning"], "wait_reason": "", "retry_after": "", "notes": "",
         "unproven": writer.flagged(post), "unproven_checked": None,  # not yet; False: no free model could do it
         "facts": facts,  # lets a redraft reuse the checked facts instead of searching again
-        "research": _researched(item, seen, facts), "prompt_version": version,
+        "research": _researched(item, seen, facts), **made_with,
     }
     if kind == "draft":
         if not store.transition("draft", draft_id, "drafting", "ready", expect_version=item["version"], **fields):
@@ -191,6 +191,29 @@ def _prompt():
     return saved["version"], prompt.in_use(saved)
 
 
+def _skills(job):
+    """The skills that are switched on for a job, "draft" or "topics", read for every run."""
+    return skills.chosen(store.skills_for(job), job)
+
+
+def _note_skills(given):
+    if count := sum(skills.MAIN not in skill["left_out"] for skill in given):
+        progress.step("skills", skills=count)
+
+
+def _for_free(job):
+    """(the skills for a job as one text for the free models, what to remember of them)."""
+    chosen = _skills(job)
+    text, left_out = skills.as_text(chosen)
+    given = skills.given(chosen, left_out)
+    _note_skills(given)
+    return text, given
+
+
+def _made_with(run):
+    return {"prompt_version": run.get("prompt_version") or 0, "skills": run.get("skills") or []}
+
+
 def _draft_id(run):
     return run["id"] if run["kind"] == "draft" else run["item_id"]
 
@@ -199,15 +222,17 @@ def _draft_id(run):
 
 
 def _task(kind, item, search):
-    """(settings of the run, files for Claude's folder, version of the prompt). `kind` is the run's: discover, draft or
-    redraft."""
+    """(settings of the run, files for Claude's folder, {prompt_version, skills}). `kind` is the run's: discover, draft
+    or redraft."""
     today, version = _text(datetime.now(timezone.utc))[:10], 0
+    chosen = _skills("topics" if kind == "discover" else "draft")
+    given_skills = skills.given(chosen)
     if kind == "discover":
         seen, searches = {}, RESEARCH_SEARCHES
         task = {"skill": "find-topics", "model": config.env("CLAUDE_MODEL_RESEARCH", "haiku"),
                 "schema": sources.AGENT_SCHEMA}
         given, files = sources.agent_input(_known(), store.get_settings(), seen), {}
-        store.update_search(search["id"], **seen)
+        store.update_search(search["id"], **seen, skills=given_skills)
     else:
         searches = _number("MAX_SEARCHES", 5)
         task = {"skill": "write-post", "model": config.env("CLAUDE_MODEL_DRAFT", "sonnet"),
@@ -230,7 +255,8 @@ def _task(kind, item, search):
         if item.get("notes"):
             files["notes.md"] = item["notes"]  # from a run that hit the Claude limit
     files["input.json"] = json.dumps({"today": today, "max_searches": searches, **given}, ensure_ascii=False, indent=1)
-    return {**task, "max_searches": searches, "max_turns": MAX_TURNS}, files, version
+    made_with = {"prompt_version": version, "skills": given_skills}
+    return {**task, "max_searches": searches, "max_turns": MAX_TURNS}, {**skills.for_claude(chosen), **files}, made_with
 
 
 # --- starting --------------------------------------------------------------------------------
@@ -252,8 +278,9 @@ def _start(kind, item=None, search=None):
                 _hold(item, "daily_cap", _tomorrow())
             progress.step("claude_daily_cap", until=_tomorrow())
             return "cap"
-        task, files, version = _task(kind, item, search)
+        task, files, made_with = _task(kind, item, search)
         progress.step("claude_starting", model=readable(task["model"]))
+        _note_skills(made_with["skills"])
         if item:
             item = _claim(ITEM_KIND[kind], item, expires_at)
             if not item:
@@ -264,7 +291,7 @@ def _start(kind, item=None, search=None):
             "item_version": item["version"] if item else 0, "model": task["model"], "sandbox_id": "",
             "pass_hash": hashlib.sha256(password.encode()).hexdigest(), "started_at": store.now_iso(),
             "expires_at": expires_at, "outcome": "", "result": "", "notes": "", "research": "", "error": "",
-            "search_id": search["id"] if search else "", "prompt_version": version,
+            "search_id": search["id"] if search else "", **made_with,
         })
         api = config.env("API_URL", "").rstrip("/") + "/api/agent"
         task |= {"run_id": run_id, "minutes": minutes, "result_url": api + "/result", "progress_url": api + "/progress"}
@@ -385,7 +412,7 @@ def _settle(run):
     try:
         post, facts = writer.accept(json.loads(run["result"]), _note(kind, item), "claude:" + run["model"],
                                     _recent(kind, item))
-        _save(kind, item, _draft_id(run), post, facts, run.get("prompt_version") or 0, seen)
+        _save(kind, item, _draft_id(run), post, facts, _made_with(run), seen)
         return "done", ""
     except writer.Repairable as broken:
         # Kept on the item before anything slow, so that even a crash leaves the next try a head start.
@@ -393,7 +420,7 @@ def _settle(run):
                                 facts=_all_facts(broken.facts, item), expires_at=_in_minutes(FREE_MINUTES), **kept)
         if not item:
             return "failed", "The answer came too late: the item was changed in the meantime."
-        raise _Repair(kind, item, _draft_id(run), broken, run.get("prompt_version") or 0) from None
+        raise _Repair(kind, item, _draft_id(run), broken, _made_with(run)) from None
     except Exception as error:
         message = _readable(error)
         _fail(kind, item, message, facts=_all_facts(facts, item), **kept)
@@ -421,8 +448,8 @@ def _all_facts(new, item):
 
 
 class _Repair(Exception):
-    """Work for the free models after the run is closed: (kind, item, draft id, what writer.accept raised, version of
-    the prompt that Claude wrote with)."""
+    """Work for the free models after the run is closed: (kind, item, draft id, what writer.accept raised, the prompt
+    version and skills that Claude wrote with)."""
 
 
 def _end_sandbox(run):
@@ -472,14 +499,14 @@ def _after(run, models):
         _verify(_draft_id(run), models)
 
 
-def _repair(kind, item, draft_id, broken, version, models):
+def _repair(kind, item, draft_id, broken, made_with, models):
     """One try to save a whole Claude run that only lacks a proved opening or good slides."""
     part = "opening of the post" if broken.opening else "slides"
     try:
         with progress.of(item["id"]):
             post = writer.repair(broken, _topic_of(kind, item), _note(kind, item), models, _recent(kind, item),
-                                 _prompt()[1])
-            _save(kind, item, draft_id, post, _all_facts(broken.facts, item), version)
+                                 {**_prompt()[1], "skills": skills.as_text(_skills("draft"))[0]})
+            _save(kind, item, draft_id, post, _all_facts(broken.facts, item), made_with)
         print(f"repaired: {part}")
     except Exception as error:
         _fail(kind, item, f"The {part} could not be proved with the sources, and one repair did not work: "
@@ -600,7 +627,9 @@ def _search_free(models, search_id, query=""):
     seen, error = {}, ""
     try:
         with progress.of(search_id):
-            found = sources.shortlist(_known(query), models, store.get_settings(), query, seen)
+            settings = store.get_settings()
+            settings["skills"], seen["skills"] = _for_free("topics")
+            found = sources.shortlist(_known(query), models, settings, query, seen)
             _add_topics(found, query)
             progress.step("search_done", topics=len(found))
     except Exception as problem:
@@ -609,6 +638,8 @@ def _search_free(models, search_id, query=""):
             store.add_step(search_id, "failed")
         raise
     finally:
+        if seen.get("ranked_by") == "popularity":  # no model chose, so no skill was used
+            seen["skills"] = []
         if record:
             seen["queries"] = list(dict.fromkeys([*(record.get("queries") or []), *seen.get("queries", [])]))
             store.update_search(search_id, **seen, error=error, finished_at=store.now_iso())
@@ -633,7 +664,7 @@ def discover(models, query=""):
         (item.get("retry_after") or "") > store.now_iso() for item in _line_of_claude())
     search = store.put_search({
         "query": query, "by": "claude" if claude else "free", "ranked_by": "", "queries": [], "candidates": [],
-        "interests": {name: settings[name] for name in ("always", "skip")},
+        "interests": {name: settings[name] for name in ("always", "skip")}, "skills": [],
         "sources": sources.listed(query, settings["always"], search=not claude),
     })
     if claude:
@@ -662,6 +693,7 @@ def _compose(kind, item, models):
     seen = {}
     try:
         version, parts = _prompt()
+        parts["skills"], given = _for_free("draft")
         topic = _topic_of(kind, item)
         facts = _proved(item)
         if len(facts) < research.MIN_FACTS:
@@ -669,7 +701,7 @@ def _compose(kind, item, models):
         previous = item if kind == "draft" and item.get("text") else None
         post = writer.write(topic, facts, models, previous, _instructions(kind, item), _recent(kind, item), parts)
         draft_id = store.new_id() if kind == "topic" else item["id"]
-        _save(kind, item, draft_id, post, facts, version, seen)
+        _save(kind, item, draft_id, post, facts, {"prompt_version": version, "skills": given}, seen)
     except Exception as error:
         message = _readable(error)
         _fail(kind, item, message, research=_researched(item, seen))

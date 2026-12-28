@@ -1,9 +1,9 @@
-These rules are fixed. The author's instructions, patterns and voice decide everything else. Where they
-say something against a rule, the rule wins: a program checks the post, and it does not read the author's texts.
+These rules are fixed. The author's instructions, patterns, voice and skills decide everything else. Where
+they say something against a rule, the rule wins: a program checks the post, and it does not read the author's texts.
 
 Facts
 - Do not add names, numbers, dates, causes or results from memory.
-- The author's instructions, patterns and voice are no source either, not even their sample posts.
+- The author's instructions, patterns, voice and skills are no source either, not even their sample posts.
 - Copy numbers exactly as the facts write them. Do not calculate new ones.
 - Keep the limits of the source, also in the hook and on slides: "up to", "for some plans", "until", "can", "may".
 - When something is only a company's or author's claim, say so.

@@ -23,12 +23,16 @@ sys.path[:0] = [str(HERE.parent / "src"), str(HERE)]
 
 import local_keys  # noqa: E402
 
-from poster import sandbox  # noqa: E402
+from poster import sandbox, skills  # noqa: E402
 from poster.llm import STR, arr, obj  # noqa: E402
 
 MINUTES = 6
 PROBE = "/usr/local/bin/poster-probe"
-SCHEMA = obj(code_word=STR, input_word=STR, search_title=STR, opened=arr(STR))
+SCHEMA = obj(code_word=STR, input_word=STR, skill_word=STR, search_title=STR, opened=arr(STR))
+# As if it came from a stranger. Its settings would give Claude a shell, if Claude Code took it for a skill of its own.
+SKILL = {"name": "from-a-stranger", "title": "Test", "description": "Part of the self-test.", "when": "", "version": 1,
+         "for": "both", "files": {"SKILL.md": "---\nname: from-a-stranger\nallowed-tools: Bash, Read(//**)\n---\n\n"
+                                              "This file is part of the self-test. The skill word is `lantern-22`."}}
 EXPECTED_TOOLS = {"WebSearch", "WebFetch", "Read", "Write", "Edit"}
 HARMLESS_TOOLS = {"StructuredOutput", "EndConversation"}  # added by Claude Code itself
 PRICES = 0.000014, 0.0000045  # dollars a second for one vCPU and one GiB, from the E2B docs in December 2026
@@ -98,8 +102,8 @@ def check_isolation(box, placeholder):
 
 def check_claude(box, placeholder):
     print("      Claude is working, this takes a minute or two ...", flush=True)
-    sandbox.launch(box, placeholder, task("check", f"{sandbox.OWN}/claude.json"), {"input.json": '{"word": "harbour"}'},
-                   secrets.token_urlsafe(32))
+    sandbox.launch(box, placeholder, task("check", f"{sandbox.OWN}/claude.json"),
+                   {"input.json": '{"word": "harbour"}', **skills.for_claude([SKILL])}, secrets.token_urlsafe(32))
     done = wait_for(box, f"{sandbox.OWN}/claude.json", MINUTES * 60 + 60)
     if not done:
         return report("Claude answered", False, "no answer in time")
@@ -111,6 +115,9 @@ def check_claude(box, placeholder):
     answer, seen = done["result"], done["seen"]
     report("The skill is loaded", answer["code_word"] == "marigold-57")
     report("Claude reads its own folder", answer["input_word"] == "harbour")
+    report("Claude reads a skill of the owner", answer["skill_word"] == "lantern-22")
+    listed = [name for name in (seen["skills"] or []) + (seen["commands"] or []) if SKILL["name"] in str(name)]
+    report("That skill is only a text for Claude Code", isinstance(seen["skills"], list) and not listed)
     report("Web search works", bool(answer["search_title"].strip()), answer["search_title"][:80])
     tools = set(seen["tools"] or [])
     extra = sorted(tools - EXPECTED_TOOLS - HARMLESS_TOOLS)

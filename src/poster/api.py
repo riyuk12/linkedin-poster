@@ -11,11 +11,12 @@ import json
 import logging
 import re
 import time
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from pathlib import Path
 
-from . import auth, buffer, config, prompt, store
+from . import auth, buffer, config, prompt, skill_import, skills, store
 
 log = logging.getLogger(__name__)
 logging.getLogger().setLevel(logging.INFO)
@@ -28,7 +29,7 @@ MAX_NOTES_BYTES = 100 * 1024
 MAX_RESEARCH_BYTES = 40 * 1024
 MAX_SKIP = 30
 MAX_QUERY = 200
-MAX_PROMPT_BYTES = 300 * 1024
+MAX_PROMPT_BYTES = 300 * 1024  # also of a skill
 HISTORY = 10  # decided drafts in the list; each costs about 2 read units at every refresh
 PROGRESS_SECONDS = 15  # between two reports from one sandbox
 CHECK_MINUTES = 15  # after this long without a result, the fact check is taken as lost
@@ -709,6 +710,153 @@ def put_prompt(_id, body):
     return 200, _whole_prompt(new)
 
 
+# --- skills ---
+
+
+def _show_entry(entry):
+    return {name: value for name, value in entry.items() if name != "versions"}
+
+
+def _show_skill(skill):
+    """One skill with everything the owner has to see before switching it on."""
+    if not skill:
+        raise ApiError(404, "This skill no longer exists.")
+    pinned = ""
+    if skill.get("source_commit"):
+        owner, repository, _, folder = skill_import.where(skill["source_url"])
+        pinned = skill_import.address(owner, repository, skill["source_commit"], folder)
+    return {"skipped": [], "hidden": 0, "edited": False, "source_url": "", "source_commit": "", "imported_at": "", **skill, "pinned_url": pinned}
+
+
+def _checked(skill):
+    try:
+        return skills.to_save(skill)
+    except ValueError as error:
+        raise ApiError(400, str(error))
+
+
+def _hidden(before, after):
+    """How many characters that no reader would see were taken out."""
+    gone = Counter("".join(text for text in before.values())) - Counter("".join(after.values()))
+    return sum(count for char, count in gone.items() if not char.isspace() and char != "\ufeff")
+
+
+def _save_skill(skill, version):
+    try:
+        saved = store.put_skill(skill, version)
+    except store.SkillLimit as error:
+        raise ApiError(400, str(error))
+    if not saved:
+        raise ApiError(409, "This skill was changed somewhere else in the meantime." if version else "There is already a skill with this name.")
+    return _show_skill(saved)
+
+
+def _imported(url, commit=""):
+    try:
+        found = skill_import.fetch(url, commit)
+    except skill_import.ImportFailed as error:
+        raise ApiError(400, str(error))
+    clean = _checked({**found, "for": "both"})
+    extra = {name: found[name] for name in ("skipped", "source_url", "source_commit")}
+    return {**clean, **extra, "hidden": _hidden(found["files"], clean["files"])}
+
+
+def get_skills(_id, _body):
+    """`left_out` says which files are too much for the free models, for each job."""
+    left_out = {job: skills.for_free(store.skills_for(job))[1] for job in ("draft", "topics")}
+    limits = {"skills": skills.MAX_SKILLS, "on": skills.MAX_ON, "on_bytes": skills.MAX_ON_BYTES, "files": skills.MAX_FILES,
+              "bytes": skills.MAX_BYTES, "free_bytes": skills.FREE_BYTES}  # fmt: skip
+    return 200, {"skills": [_show_entry(entry) for entry in store.list_skills()], "limits": limits, "left_out": left_out, "try_it": prompt.TRY_IT}
+
+
+def get_skill(name, _body):
+    return 200, {"skill": _show_skill(store.get_skill(name))}
+
+
+def get_skill_version(name, _body, version):
+    return 200, {"skill": _show_skill(store.get_skill(name, int(version)))}
+
+
+def put_skill(name, body):
+    """Save the owner's text, as a new skill (version 0, switched off) or as the next version."""
+    version = _version(body)
+    clean = _checked({**{field: body.get(field) for field in ("title", "description", "when", "for", "files")}, "name": name})
+    old = store.get_skill(name) if version else None
+    if version and not old:
+        raise ApiError(404, "This skill no longer exists.")
+    if old and old["version"] == version and all(old.get(field) == clean[field] for field in clean):
+        return 200, {"skill": _show_skill(old)}  # nothing new
+    kept = {field: old[field] for field in ("source_url", "source_commit", "imported_at", "skipped") if old and old.get(field)}
+    if kept:  # it is no longer what is on GitHub
+        kept["edited"] = old.get("edited", False) or old["files"] != clean["files"]
+    return 200, {"skill": _save_skill({**clean, **kept, "hidden": _hidden(body["files"], clean["files"])}, version)}
+
+
+def import_skill(_id, body):
+    """Fetch a skill from GitHub. It is always off until the owner has read it."""
+    found = _imported(_text(body, "url", "The address", 500, required=True))
+    there = store.list_skills()
+    same = next((entry for entry in there if entry["source_url"] == found["source_url"]), None)
+    if same:
+        raise ApiError(400, f"This skill is already here as “{same['title']}”. Open it and check for a new version.")
+    names, base, number = {entry["name"] for entry in there}, found["name"], 2
+    while found["name"] in names:
+        found["name"], number = f"{base[:36].rstrip('-')}-{number}", number + 1
+    return 201, {"skill": _save_skill({**found, "imported_at": store.now_iso()}, 0)}
+
+
+def _source(name):
+    skill = store.get_skill(name)
+    if not skill:
+        raise ApiError(404, "This skill no longer exists.")
+    if not skill.get("source_url"):
+        raise ApiError(400, "This skill does not come from GitHub.")
+    return skill
+
+
+def check_skill(name, _body):
+    """What GitHub has now, so that the page can show the difference. Nothing is saved."""
+    skill = _source(name)
+    found = _imported(skill["source_url"])
+    newer = found["source_commit"] != skill["source_commit"] and (
+        found["files"] != skill["files"] or found["skipped"] != skill.get("skipped", [])
+    )
+    return 200, {"newer": newer, "commit": found["source_commit"], "files": found["files"], "skipped": found["skipped"], "hidden": found["hidden"]}
+
+
+def update_skill(name, body):
+    """Take exactly the commit whose texts the owner has just seen. Own words about the skill stay."""
+    version, commit, skill = _version(body), body.get("commit"), _source(name)
+    if not isinstance(commit, str) or not re.fullmatch(r"[0-9a-f]{40}", commit):
+        raise ApiError(400, "The commit is missing.")
+    if skill["version"] != version:
+        raise ApiError(409, "This skill was changed somewhere else in the meantime.")
+    found = _imported(skill["source_url"], commit)
+    said = skill_import.about(skill["files"]["SKILL.md"], name)
+    words = {field: found[field] if skill[field] == said[field] else skill[field] for field in ("title", "description", "when")}
+    return 200, {"skill": _save_skill({**found, **words, "name": name, "for": skill["for"], "imported_at": store.now_iso()}, version)}
+
+
+def switch_skill(name, body):
+    """`version` pins the texts that the owner saw."""
+    version, on = _version(body), body.get("on")
+    if type(on) is not bool:
+        raise ApiError(400, "Say whether it is switched on.")
+    try:
+        skill = store.switch_skill(name, on, version)
+    except store.SkillLimit as error:
+        raise ApiError(400, str(error))
+    if not skill:
+        raise ApiError(409, "This skill was changed somewhere else in the meantime. Look at it again.")
+    return 200, {"skill": _show_skill(skill)}
+
+
+def delete_skill(name, body):
+    if not store.delete_skill(name, _version(body)):
+        raise ApiError(409, "This skill was changed somewhere else in the meantime. Look at it again.")
+    return 200, {"ok": True}
+
+
 # --- results of agent runs ---
 
 
@@ -805,6 +953,7 @@ def _agent_result(event, authorization):
 # --- routing ---
 
 _ID = r"(\d{14}-[0-9a-f]{6})"
+_SKILL = r"([a-z0-9][a-z0-9-]{0,39})"
 _ROUTES = [
     (method, re.compile(pattern), action)
     for method, pattern, action in [
@@ -835,6 +984,15 @@ _ROUTES = [
         ("GET", r"/api/prompt", get_prompt),
         ("PUT", r"/api/prompt", put_prompt),
         ("GET", r"/api/prompt/versions/([1-9]\d{0,8})", get_prompt_version),
+        ("GET", r"/api/skills", get_skills),
+        ("POST", r"/api/skills/import", import_skill),
+        ("GET", rf"/api/skills/{_SKILL}", get_skill),
+        ("PUT", rf"/api/skills/{_SKILL}", put_skill),
+        ("GET", rf"/api/skills/{_SKILL}/versions/([1-9]\d{{0,8}})", get_skill_version),
+        ("POST", rf"/api/skills/{_SKILL}/switch", switch_skill),
+        ("POST", rf"/api/skills/{_SKILL}/check", check_skill),
+        ("POST", rf"/api/skills/{_SKILL}/update", update_skill),
+        ("POST", rf"/api/skills/{_SKILL}/delete", delete_skill),
     ]
 ]
 
@@ -901,8 +1059,9 @@ def _route(event):
             continue
         known_path = True
         if route_method == method:
-            id = match.group(1) if pattern.groups else None
-            status, data = action(id, _body(event, MAX_PROMPT_BYTES if path == "/api/prompt" else MAX_BODY_BYTES) if method != "GET" else {})
+            id, *more = match.groups() or (None,)
+            long = path.startswith(("/api/prompt", "/api/skills/"))
+            status, data = action(id, _body(event, MAX_PROMPT_BYTES if long else MAX_BODY_BYTES) if method != "GET" else {}, *more)
             return _reply(status, data)
     raise ApiError(405, "Not allowed.") if known_path else ApiError(404, "Not found.")
 

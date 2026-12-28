@@ -179,7 +179,7 @@ def test_the_free_models_get_the_owners_parts(box, monkeypatch):  # noqa: F811
     save(voice="Too long"), save(voice="Mine")
     row = topic(status="drafting")
     call("free", kind="topic", id=row["id"], version=row["version"])
-    assert seen == [prompt.defaults()["instructions"], {**prompt.defaults(), "voice": "Mine"}]
+    assert seen == [prompt.defaults()["instructions"], {**prompt.defaults(), "voice": "Mine", "skills": ""}]
     assert store.list_drafts()[0]["prompt_version"] == 2
 
 

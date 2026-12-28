@@ -768,7 +768,9 @@ def accept(answer, existing, settings, candidates=()):
 
 def shortlist(existing, models, settings, query="", seen=None):
     """The ranked new topics of a normal search, 8 to 12, or those that fit `query`: up to 8, and none if nothing fits.
-    `existing` holds the topics and drafts to stay away from. `seen` is filled for the record of the search."""
+    `existing` holds the topics and drafts to stay away from. `seen` is filled for the record of the search.
+    `settings` are the owner's, and `skills` in them the text of the skills for topics (skills.as_text). It can change the
+    choice among the candidates, and nothing else."""
     seen = {} if seen is None else seen
     known, always = _Known(existing), settings["always"]
     items = collect(known, query, always, seen=seen)
@@ -819,7 +821,7 @@ def shortlist(existing, models, settings, query="", seen=None):
             raise ValueError("too few usable topics")
 
     try:
-        system = QUERY_SYSTEM if query else RANK_SYSTEM
+        system = "\n\n".join(filter(None, [QUERY_SYSTEM if query else RANK_SYSTEM, settings.get("skills")]))
         progress.question("sources_ranking", stories=len(items))
         answer, seen["ranked_by"] = models.ask("CHEAP_MODELS", system, user, RANK_SCHEMA, enough)
         topics = build(answer)

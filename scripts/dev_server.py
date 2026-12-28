@@ -9,6 +9,7 @@ Passphrase: demo. To see the other states:
   - add a topic or redraft with "[fail]"    the writer fails
   - add a topic or redraft with "[limit]"   Claude reaches its limit for two minutes
   - start with --posting refuse|timeout|later|off|expired   how posting to LinkedIn can go wrong (Buffer is only pretended)
+  - import a skill from any GitHub address  a made-up skill; "missing" in the address fails. "Check for a new version" finds one
   - search for "[none]" or "[fail]"         nothing is found, or the search fails
 """
 
@@ -23,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 import local_app
 import sample_stories as samples
 
-from poster import api, auth, buffer, prompt, slides, store  # local_app has set the path
+from poster import api, auth, buffer, prompt, skill_import, slides, store  # local_app has set the path
 
 TABLE = local_app.Table()
 FILES = {}  # key -> (function that returns the bytes, content type)
@@ -50,6 +51,7 @@ def install_fakes(delay, posting="ok"):
     local_app.install(TABLE, "poster-dev")
     store.read_file = lambda key: read_file(key)[0]
     fake_buffer(posting, delay)
+    skill_import.fetch = fake_import
     api._invoke_worker = lambda event: threading.Thread(
         target=fake_worker, args=(event, delay), daemon=True
     ).start()
@@ -88,6 +90,48 @@ def fake_buffer(posting, delay):
         return {"id": "new", "state": "sent", "link": link, "sent_at": store.now_iso(), "error": ""}
 
     buffer.channel, buffer.publish, buffer.look, buffer.upload = channel, publish, look, lambda *_: "asset"
+
+
+# --- fake GitHub: never the real one ---
+
+SKILL = """---
+name: plain-words
+description: Makes a post easy to read for people who are new to the subject.
+allowed-tools: Bash
+---
+
+# Plain words
+
+1. Use the shortest word that is exact.
+2. Explain a technical term the first time, in half a sentence.
+3. One idea in each sentence.
+
+<!-- Comments are shown too, because a model would read them. -->
+
+See `examples.md` for three posts before and after."""
+EXAMPLES = "# Before and after\n\nBefore: We leverage a robust solution.\nAfter: We use a tool that has not failed yet."
+
+
+def fake_import(url, commit=""):
+    if "missing" in url:
+        raise skill_import.ImportFailed("GitHub has nothing at this address, or it is private.")
+    owner, repository, ref, folder = skill_import.where(url)
+    newer = "b" * 40
+    commit = commit or (newer if any(s["source_url"] for s in store.list_skills()) else "a" * 40)
+    text = SKILL if commit != newer else SKILL.replace("One idea in each sentence.", "One idea in each sentence, at most 15 words.") + "\n\nNever open with a question."
+    return {**skill_import.about(text, folder), "files": {"SKILL.md": text, "examples.md": EXAMPLES}, "source_commit": commit,
+            "source_url": skill_import.address(owner, repository, ref, folder), "skipped": [{"path": "scripts/count_words.py", "why": "is a script"}]}  # fmt: skip
+
+
+def seed_skills():
+    """One of the owner's own, switched on, and one from a stranger, still off."""
+    own = {"name": "numbers-first", "title": "Numbers first", "description": "Opens with the one number that matters.", "when": "The sources have a surprising number", "for": "draft"}
+    first = "Open with the number that surprises most.\nSay in the same sentence what it counts."
+    store.put_skill({**own, "files": {"SKILL.md": first}}, 0)
+    store.put_skill({**own, "files": {"SKILL.md": first + "\n\nNever use more than two numbers in one paragraph.", "long-examples.md": "One more example of a first line with a number.\n" * 420}}, 1)
+    store.switch_skill("numbers-first", True, 2)
+    found = fake_import("https://github.com/sample-author-not-real/skills/tree/main/plain-words")
+    store.put_skill({**found, "for": "both", "hidden": 3, "imported_at": store.now_iso()}, 0)
 
 
 # --- fake worker ---
@@ -343,7 +387,8 @@ def seed(limit, delay):
     voice = prompt.defaults()["voice"].replace("(none yet)", "Sample: Most teams buy the tool first and look for the problem later. I do it the other way round.")
     for changes in ({"voice": voice}, {"voice": voice, "patterns": prompt.defaults()["patterns"] + "\n\nPrefer before-after when there is proof for both sides."}):
         store.put_prompt({**dict.fromkeys(prompt.PARTS, ""), **prompt.to_save({**prompt.defaults(), **changes})}, store.get_prompt()["version"])
-    ready = draft(30, samples.EVALS, status="ready", prompt_version=1)
+    seed_skills()
+    ready = draft(30, samples.EVALS, status="ready", prompt_version=1, skills=[{"name": "numbers-first", "title": "Numbers first", "version": 2, "left_out": ["long-examples.md"]}])
     made(ready, (62, "queued", {}), (55, "claude_starting", {"model": "Sonnet"}), (54, "claude_reading", {"pages": 9, "searches": 5}),
          (43, "claude_writing", {}), (33, "claude_done", {}), (33, "checking", {"facts": 25, "model": "Gemini Flash-Lite"}),
          (31, "drawing", {"slides": 7, "world": "Toolbox"}), (30, "ready", {}))  # fmt: skip

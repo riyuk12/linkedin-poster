@@ -403,6 +403,7 @@ def writer_of(item=None, usual=None):
 # code -> the details it can have. The page makes a sentence of each. Names come from our own code only.
 CODES = {
     "queued": (),
+    "skills": ("skills",),  # how many skills were given
     "claude_starting": ("model",),
     "claude_reading": ("pages", "searches"),  # reported by the runner
     "claude_writing": (),  # reported by the runner
@@ -619,6 +620,173 @@ def put_prompt(parts, version):
             ExpressionAttributeNames={"#t": "ttl"}, ExpressionAttributeValues={":now": int(time.time())},
         )  # fmt: skip
     return _plain(saved) if saved else None
+
+
+# --- skills: see skills.py. One small row, the index, says what there is, so the limits hold in one write.
+# The texts of every version have a row of their own, which is never overwritten. ---
+
+_SKILLS = {"pk": "SKILL", "sk": "index"}
+SKILL_VERSIONS = 10  # of each skill
+_SMALL = ("title", "description", "when", "for", "source_url", "source_commit", "imported_at")
+
+
+class SkillLimit(ValueError):
+    """A limit on the number or size of skills; the text is for the page."""
+
+
+def _change_skills(change):
+    """Read the index, let `change(entries)` edit the list, and write it, again if somebody else was faster.
+    `change` returns what to return, or None: somebody changed this skill, leave everything."""
+    for _ in range(4):
+        old = _plain(_table().get_item(Key=_SKILLS, ConsistentRead=True).get("Item") or {})
+        entries = old.get("skills", [])
+        answer = change(entries)
+        if answer is None:
+            return None
+        _check_skills(entries)
+        saved = _conditional_update(
+            Key=_SKILLS,
+            UpdateExpression="SET #s = :skills, #n = :new",
+            ConditionExpression="#n = :old" if old else "attribute_not_exists(pk)",
+            ExpressionAttributeNames={"#s": "skills", "#n": "changes"},
+            ExpressionAttributeValues={
+                ":skills": entries, ":new": old.get("changes", 0) + 1, **({":old": old["changes"]} if old else {}),
+            },
+        )  # fmt: skip
+        if saved:
+            return answer
+    return None
+
+
+def _check_skills(entries):
+    from . import skills  # not at the top: skills imports research, which in the end imports this module
+
+    there = [entry for entry in entries if not entry.get("gone")]
+    on = [entry for entry in there if entry["on"]]
+    if len(there) > skills.MAX_SKILLS:
+        raise SkillLimit(f"There can be at most {skills.MAX_SKILLS} skills. Delete one first.")
+    if len(on) > skills.MAX_ON:
+        raise SkillLimit(f"At most {skills.MAX_ON} skills can be switched on. Switch one off first.")
+    if sum(sum(entry["sizes"].values()) for entry in on) > skills.MAX_ON_BYTES:
+        raise SkillLimit(f"All switched-on skills together can have at most {skills.MAX_ON_BYTES // 1000} KB. Switch one off first.")
+
+
+def _entry(entries, name):
+    return next((entry for entry in entries if entry["name"] == name), None)
+
+
+def list_skills():
+    """What there is, sorted by name, without the texts: `sizes` is {path: bytes}."""
+    saved = _plain(_table().get_item(Key=_SKILLS, ConsistentRead=True).get("Item") or {})
+    there = [entry for entry in saved.get("skills", []) if not entry.get("gone")]
+    return sorted(there, key=lambda entry: entry["name"])
+
+
+def _skill_text(key):
+    return _plain(_table().get_item(Key={"pk": _SKILLS["pk"], "sk": key}, ConsistentRead=True).get("Item") or {})
+
+
+def get_skill(name, version=None):
+    """A skill with its `files`, `on` and `versions` [{version, saved_at}], newest first; None if there is none.
+    With `version`: an older one."""
+    entry = _entry(list_skills(), name)
+    kept = entry and next((v for v in entry["versions"] if v["version"] == (version or entry["version"])), None)
+    text = kept and _skill_text(kept["key"])
+    if not text or text.get("deleted"):
+        return None
+    versions = [{"version": v["version"], "saved_at": v["saved_at"]} for v in entry["versions"]]
+    return {**text, "on": entry["on"], "versions": versions}
+
+
+def skills_for(job):
+    """The switched-on skills for "draft" or "topics", sorted by name, each with its `files`.
+    Call it once for a run, so that every step of it sees the same texts."""
+    found = []
+    for entry in list_skills():
+        if entry["on"] and entry["for"] in (job, "both"):
+            text = _skill_text(entry["versions"][0]["key"])
+            if text.get("files"):  # else it was deleted a moment ago
+                found.append({name: text[name] for name in ("name", "title", "description", "when", "for", "version", "files")})
+    return found
+
+
+def _forget(key, **fields):
+    updates = {**fields, "ttl": int(time.time())}
+    _table().update_item(
+        Key={"pk": _SKILLS["pk"], "sk": key},
+        UpdateExpression="SET " + ", ".join(f"#f{i} = :f{i}" for i in range(len(updates))),
+        ExpressionAttributeNames={f"#f{i}": name for i, name in enumerate(updates)},
+        ExpressionAttributeValues={f":f{i}": value for i, value in enumerate(updates.values())},
+    )
+
+
+def put_skill(skill, version):
+    """Save a checked skill as a new version. `version` is the one that was read, 0 for a new skill, which is off.
+    Returns it as get_skill does, or None if it was changed or made by somebody else. Raises SkillLimit."""
+    name, now, written, gone = skill["name"], now_iso(), [], []
+
+    def change(entries):
+        old = _entry(entries, name)
+        there = old if old and not old.get("gone") else None
+        if (there["version"] if there else 0) != version:
+            return None
+        number = (old or {}).get("version", 0) + 1  # goes on after a deletion, so a number never means two texts
+        key = f"text#{name}#{number}#{secrets.token_hex(4)}"
+        new = {
+            "name": name, "version": number, "on": bool(there and there["on"]), "saved_at": now,
+            **{field: skill.get(field, "") for field in _SMALL},
+            "sizes": {path: len(text.encode()) for path, text in skill["files"].items()},
+            "versions": [{"version": number, "saved_at": now, "key": key}, *(there["versions"] if there else [])],
+        }  # fmt: skip
+        entries[:] = [entry for entry in entries if entry is not old] + [new]
+        _check_skills(entries)  # before anything is written
+        gone[:] = new["versions"][SKILL_VERSIONS:]
+        del new["versions"][SKILL_VERSIONS:]
+        written.append(key)
+        _table().put_item(Item={**skill, "version": number, "saved_at": now, "pk": _SKILLS["pk"], "sk": key})
+        return key
+
+    saved = None
+    try:
+        saved = _change_skills(change)
+    finally:
+        for key in written if not saved else written[:-1]:
+            _forget(key)
+    for old in gone if saved else []:
+        _forget(old["key"])
+    return get_skill(name) if saved else None
+
+
+def switch_skill(name, on, version):
+    """Switch exactly the version that the owner saw. None if it is another one by now. Raises SkillLimit."""
+
+    def change(entries):
+        entry = _entry(entries, name)
+        if not entry or entry.get("gone") or entry["version"] != version:
+            return None
+        entry["on"] = on
+        return True
+
+    return get_skill(name) if _change_skills(change) else None
+
+
+def delete_skill(name, version):
+    """True if it is gone. The table has no right to delete, so the texts are emptied and expire."""
+    keys = []
+
+    def change(entries):
+        entry = _entry(entries, name)
+        if not entry or entry.get("gone") or entry["version"] != version:
+            return None
+        keys[:] = [old["key"] for old in entry["versions"]]
+        entries[:] = [e for e in entries if e is not entry] + [{"name": name, "gone": True, "version": version}]
+        return True
+
+    if not _change_skills(change):
+        return False
+    for key in keys:
+        _forget(key, files={}, deleted=True)
+    return True
 
 
 # --- files: the slides of a post, as images and as one PDF ---

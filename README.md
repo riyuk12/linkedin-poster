@@ -74,7 +74,7 @@ More about each of these, and why it is built this way: **[docs/ARCHITECTURE.md]
 
 More than 1,100 tests run offline, without any key. They include:
 - the whole path from picking a topic to a finished draft, with the real runner as its own process and a stand-in for Claude
-- agents that obey hostile pages: false quotes, invisible characters, links, invented experience
+- agents that obey hostile pages and hostile skills: false quotes, invisible characters, links, invented experience
 - the page in a real browser, above all the approval steps
 - every slide kind in every world: nothing clipped, enough contrast, values to scale
 
@@ -95,7 +95,7 @@ uv pip install --python .venv/bin/python -r src/requirements.txt --group dev
 
 - **With real news and your own keys, on your Mac:** [docs/LOCAL.md](docs/LOCAL.md), which uses `scripts/run_local.py`. No AWS account is needed.
 - **On AWS, with Claude:** [docs/SETUP.md](docs/SETUP.md). First, `scripts/check_agent.py` tests the sandbox with your own keys; Claude should stay off until it passes.
-- **Settings:** the writer and the writing prompt are changed on the page. Search time, models and limits are in `samconfig.toml`.
+- **Settings:** the writer, the writing prompt and skills (guides for the writer, your own or from GitHub) are changed on the page. Search time, models and limits are in `samconfig.toml`.
 
 ## About this project
 

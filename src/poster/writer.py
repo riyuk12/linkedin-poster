@@ -44,12 +44,12 @@ CHECK_SCHEMA = obj(lines=arr(obj(
     facts=arr(INT),
 )))
 
-RULES = f"""These rules are fixed. The author's instructions, patterns and voice decide everything else. Where they
-say something against a rule, the rule wins: a program checks the post, and it does not read the author's texts.
+RULES = f"""These rules are fixed. The author's instructions, patterns, voice and skills decide everything else. Where
+they say something against a rule, the rule wins: a program checks the post, and it does not read the author's texts.
 
 Facts
 - Do not add names, numbers, dates, causes or results from memory.
-- The author's instructions, patterns and voice are no source either, not even their sample posts.
+- The author's instructions, patterns, voice and skills are no source either, not even their sample posts.
 - Copy numbers exactly as the facts write them. Do not calculate new ones.
 - Keep the limits of the source, also in the hook and on slides: "up to", "for some plans", "until", "can", "may".
 - When something is only a company's or author's claim, say so.
@@ -668,9 +668,10 @@ def _as_text(slides):
 
 
 def _author(parts):
-    """The owner's parts for a free model, under the names of the files that Claude reads."""
+    """The owner's parts for a free model, under the names of the files that Claude reads, and then the skills."""
     parts = parts or prompt.defaults()
-    return "\n\n".join(f"<{name}.md>\n{parts[name]}\n</{name}.md>" for name in prompt.PARTS)
+    texts = [f"<{name}.md>\n{parts[name]}\n</{name}.md>" for name in prompt.PARTS]
+    return "\n\n".join([*texts, *filter(None, [parts.get("skills")])])
 
 
 def _system(task, parts):
@@ -706,8 +707,8 @@ def write(topic, facts, models, previous=None, instructions="", recent=(), parts
     With `previous`, a draft, its text and slides are revised as `instructions` say. Otherwise a new post is written.
     `recent` holds {pattern, hook, world} of the last posts, newest first, so that they do not all look alike.
     The world of the last two is not used again, if there is another one to choose.
-    `parts` are the owner's parts of the prompt (prompt.in_use), None for the defaults. They reach the writer and the
-    editor, but never the claim check.
+    `parts` are the owner's parts of the prompt (prompt.in_use), None for the defaults, and `skills` the text of the
+    skills that are switched on (skills.as_text). They reach the writer and the editor, but never the claim check.
     """
     note = "\n".join(filter(None, [topic.get("note"), prompt.own_words(instructions)])).strip()
     brief = _brief(topic, facts, note, recent)

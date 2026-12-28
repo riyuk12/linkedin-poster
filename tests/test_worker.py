@@ -71,6 +71,7 @@ def box(aws, monkeypatch):
         return {"my_topics": settings["always"], "skip": settings["skip"], "candidates": [], "used": [t["title"] for t in known]}
 
     def shortlist(known, models, settings, query, seen):
+        fake.settings = settings
         seen.update(sources=ROWS, candidates=LISTED, queries=[query] if query else settings["always"], ranked_by="free:model")
         return [{**FOUND, "title": "Free", "query": query}]
 

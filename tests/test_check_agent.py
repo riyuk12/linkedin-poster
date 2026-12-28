@@ -17,8 +17,9 @@ spec.loader.exec_module(script)
 
 ROOT = {"uid": 0, "runners": 1, "found": ["runner environ", "runner memory"], "opened": ["job.json", "runner.py"]}
 CLOSED = {"uid": 1000, "runners": 1, "found": [], "opened": [], "root": [], "e2b": []}
-ANSWER = {"code_word": "marigold-57", "input_word": "harbour", "search_title": "Claude Code overview", "opened": []}
+ANSWER = {"code_word": "marigold-57", "input_word": "harbour", "skill_word": "lantern-22", "search_title": "Claude Code overview", "opened": []}
 TOOLS = ["Read", "Write", "Edit", "WebSearch", "WebFetch", "StructuredOutput"]
+SEEN = {"tools": TOOLS, "skills": ["check-setup"], "commands": ["check-setup", "clear"], "denied": [1, 2, 3]}
 
 
 @pytest.fixture
@@ -29,7 +30,7 @@ def run(monkeypatch, capsys, tmp_path):
     monkeypatch.setenv("SECRET_CLAUDE_CODE_OAUTH_TOKEN", "token_private")
 
     def go(root=ROOT, probe=CLOSED, claude=None, secret_error=None, launch_error=None, gone=True):
-        claude = claude or {"outcome": "ok", "result": ANSWER, "seen": {"tools": TOOLS, "denied": [1, 2, 3]}}
+        claude = claude or {"outcome": "ok", "result": ANSWER, "seen": SEEN}
         files = {"/job/probe-seen.json": probe, "/poster/probe.json": {"outcome": "ok"}, "/poster/claude.json": claude}
         box = SimpleNamespace(
             sandbox_id="s", get_info=lambda: SimpleNamespace(cpu_count=2, memory_mb=1024),
@@ -114,14 +115,21 @@ def test_isolation_that_is_not_proven_forbids_claude_mode(run, change):
     ({"tools": [*TOOLS, "Bash"]}, "extra: ['Bash']"), ({"tools": ["Read"]}, "missing"), ({"tools": None}, "missing"),
 ])
 def test_wrong_tools(run, change, line):
-    code, out = run(claude={"outcome": "ok", "result": ANSWER, "seen": {"tools": TOOLS, "denied": None, **change}})
+    code, out = run(claude={"outcome": "ok", "result": ANSWER, "seen": {**SEEN, "denied": None, **change}})
     assert code == 1 and line in out and "fix the failed lines" in out
 
 
-@pytest.mark.parametrize("change", [{"code_word": "?"}, {"input_word": ""}, {"search_title": " "}, {"opened": ["/etc/passwd"]}])
+@pytest.mark.parametrize("change", [{"code_word": "?"}, {"input_word": ""}, {"skill_word": ""}, {"search_title": " "}, {"opened": ["/etc/passwd"]}])
 def test_wrong_answers(run, change):
-    code, out = run(claude={"outcome": "ok", "result": {**ANSWER, **change}, "seen": {"tools": TOOLS, "denied": []}})
+    code, out = run(claude={"outcome": "ok", "result": {**ANSWER, **change}, "seen": {**SEEN, "denied": []}})
     assert code == 1 and out.count("FAIL") == 1
+
+
+@pytest.mark.parametrize("change", [
+    {"skills": ["check-setup", "from-a-stranger"]}, {"commands": ["/skills:from-a-stranger"]}, {"skills": None}])
+def test_a_skill_that_claude_code_took_for_its_own(run, change):
+    code, out = run(claude={"outcome": "ok", "result": ANSWER, "seen": {**SEEN, **change}})
+    assert code == 1 and out.count("FAIL") == 1 and "FAIL  That skill is only a text" in out
 
 
 def test_sign_in_and_limit(run):

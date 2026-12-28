@@ -928,3 +928,180 @@ def test_how_a_draft_was_made_is_asked_for_only_when_opened(page):
     other.get_by_text("Show the steps").click()
     expect(other).to_contain_text("Nothing is recorded")
     assert len(asked) == 2
+
+
+# --- skills ---
+
+
+@pytest.fixture
+def skills_page(browser):
+    """Each test changes the skills, so each has its own server."""
+    for url in serve():
+        for page in drafts_page(browser, url, sign_in(browser, url)):
+            page.broken = []
+            page.on("pageerror", page.broken.append)
+            page.goto(url + "/#skills")
+            page.locator("#list li.item").first.wait_for()
+            yield page
+            assert page.broken == []
+
+
+def open_skill(page, name):
+    page.locator("#list").get_by_role("link", name=name).click()
+    page.locator("#detail pre").first.wait_for()
+    return page.locator("#detail")
+
+
+def test_a_strangers_skill_is_read_to_the_end_before_it_is_switched_on(skills_page):
+    page = skills_page
+    page.set_viewport_size({"width": 1200, "height": 500})
+    skill, on = open_skill(page, "Plain words"), page.get_by_role("button", name="Switch on")
+    expect(skill).to_contain_text("Somebody else wrote this")
+    expect(skill).to_contain_text("needs scripts, which cannot run here")
+    expect(skill).to_contain_text("3 characters that nobody can see")
+    expect(skill).to_contain_text("<!-- Comments are shown too")
+    page.wait_for_timeout(300)
+    expect(on).to_be_disabled()
+    skill.locator("pre").last.evaluate("(e) => { const s = e.closest('.scroll'); s.scrollTop = s.scrollHeight; }")
+    on.click()
+    expect(page.get_by_role("button", name="Switch off")).to_be_visible()
+    expect(page.locator("#list")).to_contain_text("Switched on, 2 of at most 5")
+
+
+def test_import_and_a_new_version_that_needs_a_yes(skills_page):
+    page = skills_page
+    page.get_by_role("link", name="Add a skill").click()
+    address = page.get_by_label("Address on GitHub")
+    address.fill("https://github.com/sample/missing")
+    page.get_by_role("button", name="Import").click()
+    expect(page.get_by_role("alert").filter(has_text="GitHub has nothing")).to_be_visible()
+    expect(address).to_have_value("https://github.com/sample/missing")
+    address.fill("https://github.com/sample/skills/tree/main/other")
+    page.get_by_role("button", name="Import").click()
+    expect(page).to_have_url(re.compile("#skills/plain-words-2$"))
+    skill = page.locator("#detail")
+    page.goto(page.url.split("#")[0] + "#skills/plain-words")
+    page.get_by_role("button", name="Check for a new version").click()
+    expect(skill).to_contain_text("There is a new version on GitHub")
+    expect(skill.locator(".diff .new").first).to_contain_text("at most 15 words")
+    expect(skill.locator(".diff .old")).to_contain_text("One idea in each sentence.")
+    expect(skill.locator(".pairs")).to_contain_text("1, Today")
+    page.get_by_role("button", name="Use the new version").click()
+    expect(skill.locator(".pairs")).to_contain_text("2, Today")
+    expect(skill.locator("pre").first).to_contain_text("Never open with a question.")
+    skill.get_by_text("what changed since then").click()
+    expect(skill.locator("details .diff").first).to_contain_text("lines without a change")
+    page.get_by_role("button", name="Check for a new version").click()
+    expect(page.get_by_text("There is no newer version")).to_be_visible()
+
+
+HOSTILE = "<img src=x onerror=document.title='broken'> **bold** [x](javascript:alert(1))"
+
+
+def test_write_edit_and_delete_a_skill(skills_page):
+    page = skills_page
+    page.get_by_role("link", name="Add a skill").click()
+    save = page.get_by_role("button", name="Save")
+    expect(save).to_be_disabled()
+    page.get_by_label("Name", exact=True).fill("Été: my <b>rules</b>")
+    page.get_by_label("SKILL.md").fill(HOSTILE)
+    page.get_by_role("button", name="Add a file").click()
+    page.get_by_label("File name").fill("../up.md")
+    page.get_by_label("Text of").last.fill("x")
+    page.reload()
+    expect(page.get_by_label("SKILL.md")).to_have_value(HOSTILE)
+    save.click()
+    expect(page.get_by_role("alert").filter(has_text="not allowed")).to_be_visible()
+    page.get_by_label("File name").fill("more.md")
+    save.click()
+    expect(page).to_have_url(re.compile("#skills/ete-my-b-rules-b$"))
+    detail = page.locator("#detail")
+    expect(detail.locator("pre").first).to_have_text(HOSTILE)
+    assert detail.locator("img, b").count() == 0 and "broken" not in page.title()
+    page.get_by_role("button", name="Edit", exact=True).click()
+    page.get_by_role("button", name="Remove more.md").click()
+    page.get_by_label("SKILL.md").fill("Shorter")
+    expect(page.locator("#list li", has_text="my <b>rules</b>")).to_contain_text("Not saved yet")
+    page.get_by_label("SKILL.md").press("ControlOrMeta+s")
+    expect(detail.locator("pre")).to_have_text(["Shorter"])
+    page.get_by_role("button", name="Switch on").click()  # the owner's own words need no reading
+    expect(page.get_by_role("button", name="Switch off")).to_be_visible()
+    page.get_by_role("button", name="Delete").click()
+    page.get_by_role("dialog").get_by_role("button", name="Delete skill").click()
+    expect(page.locator("#list li", has_text="my <b>rules</b>")).to_have_count(0)
+
+
+def test_uploading_a_skill_fills_the_form(skills_page):
+    page = skills_page
+    page.get_by_role("link", name="Add a skill").click()
+    head = "---\nname: short-lines\ndescription: \"Keeps lines short\"\n---\nBreak early."
+    chosen = page.locator("input[type=file]")
+    chosen.set_input_files([{"name": "guide.md", "mimeType": "text/markdown", "buffer": head.encode()}])
+    expect(page.get_by_label("Name", exact=True)).to_have_value("Short lines")
+    expect(page.get_by_label("What it does")).to_have_value("Keeps lines short")
+    expect(page.get_by_label("SKILL.md")).to_have_value(head)
+    chosen.set_input_files([{"name": "more.md", "mimeType": "text/markdown", "buffer": b"More"}, {"name": "run.sh", "mimeType": "text/x-sh", "buffer": b"rm"}])
+    expect(page.get_by_label("File name")).to_have_value("more.md")
+    expect(page.get_by_role("alert").filter(has_text="Only .md and .txt")).to_be_visible()
+
+
+def test_a_skill_changed_elsewhere_is_not_overwritten(skills_page):
+    page = skills_page
+    open_skill(page, "Numbers first")
+    page.get_by_role("button", name="Edit", exact=True).click()
+    page.get_by_label("SKILL.md").fill("Mine")
+    page.evaluate("""fetch("/api/skills/numbers-first", {method: "PUT", headers: {"X-Requested-With": "poster"},
+        body: JSON.stringify({title: "Numbers first", description: "", when: "", for: "draft", files: {"SKILL.md": "From the phone"}, version: 2})})""")
+    page.get_by_role("button", name="Save").click()
+    expect(page.get_by_text("This skill changed somewhere else", exact=True)).to_be_visible()
+    expect(page.get_by_label("SKILL.md")).to_have_value("Mine")
+    page.get_by_role("button", name="Keep my text").click()
+    page.get_by_role("button", name="Save").click()
+    expect(page.locator("#detail pre").first).to_have_text("Mine")
+    expect(page.locator("#detail .pairs")).to_contain_text("4, Today")
+
+
+def test_skills_can_be_tried_and_a_draft_names_them(skills_page):
+    page = skills_page
+    skill = open_skill(page, "Numbers first")
+    expect(skill).to_contain_text("Left out for drafts: long-examples.md.")
+    sent = []
+    page.on("request", lambda r: r.url.endswith("/redraft") and sent.append(r.post_data_json))
+    page.goto(page.url.split("#")[0] + "#drafts")
+    draft = article(page, "Why eval scores")
+    expect(draft).to_contain_text("Skills given: Numbers first (version 2)")
+    draft.get_by_role("link", name="Numbers first").click()
+    page.get_by_role("button", name="Write it again").click()
+    expect(page.get_by_role("article", name="Why eval scores")).to_contain_text("in line")
+    from poster import prompt
+
+    assert [body["instructions"] for body in sent] == [prompt.TRY_IT]
+
+
+def test_a_skill_without_its_main_text_was_not_given_at_all(skills_page):
+    page = skills_page
+    said = page.evaluate("""skillsGiven({skills: [{name: "a", title: "A", version: 1, left_out: ["b.md"]},
+        {name: "c", title: "C", version: 4, left_out: ["SKILL.md", "d.md"]}]}).innerText""")
+    assert "Skills given: A (version 1)." in said and "Not given, because too long for the free models: C (version 4)." in said
+    assert "A: b.md" in said and "d.md" not in said
+    assert page.evaluate("[skillsGiven({}), skillsGiven({skills: []})]") == [False, False]  # also drafts from before there were skills
+    open_skill(page, "Numbers first")
+    page.evaluate("state.skills.left_out.draft['numbers-first'] = ['SKILL.md']; render()")
+    expect(page.locator("#detail")).to_contain_text("For drafts they do not get this skill at all")
+
+
+def test_the_difference_of_two_texts(page):
+    shown = page.evaluate("""([a, b]) => [...difference(a, b).children].map((n) => n.className + ":" + n.lastChild.textContent)""",
+                          ["1\n2\n3\n4\n5\n6\nold\n8", "1\n2\n3\n4\n5\n6\nnew\n8\n9"])  # fmt: skip
+    assert shown == ["gap:4 lines without a change", ":5", ":6", "old:old", "new:new", ":8", "new:9"]
+    assert page.evaluate("difference(undefined, 'a').children.length") == 1
+    big = page.evaluate("(() => { const t = (x) => Array.from({length: 9000}, (_, i) => x + i).join('\\n'); return difference(t('a'), t('b')).children.length; })()")
+    assert big == 18000
+
+
+def test_the_short_name_is_one_the_server_takes(page):
+    from poster import skill_import, skills
+
+    for title in ("Plain words", "Été & co", "  --x--  ", "你好", "A" * 60, "a " * 30, "CLAUDE.md"):
+        name = page.evaluate("(t) => shortName(t)", title)
+        assert name == skill_import.short_name(title) and skills.to_save({"name": name, "for": "both", "files": {"SKILL.md": "x"}})

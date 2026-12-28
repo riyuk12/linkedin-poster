@@ -92,6 +92,9 @@ def launch(box, placeholder, task, files, password):
     as an environment variable of the runner, which runs as root: never in a file, and never in a command, because
     every user can read the command line of every process.
     """
+    for name in files:  # skills.py has checked them already; nothing may land outside JOB or where Claude Code looks
+        if any(not part or part.startswith(".") for part in name.split("/")):
+            raise SandboxError("A file for Claude has a name that is not allowed.")
     skill = AGENT / "skills" / task["skill"]
     # The skill's own version of a file in `files` stays here, or there would be two of it in the sandbox.
     parts = [path for path in skill.rglob("*.md") if path.name not in files]

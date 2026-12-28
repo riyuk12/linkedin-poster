@@ -215,7 +215,18 @@ kbd { min-width: 1.25rem; padding: 0 .3rem; border: 1px solid var(--line); borde
 select.field.one { min-height: calc(var(--control) + .25rem); }
 .field.prompt { min-height: min(38rem, 62dvh); font-size: var(--post); line-height: 1.55; }
 .field.prompt + .count { padding: var(--s2) 0 0; }
-pre.prompt { margin: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--round-big); background: var(--card); font: 400 var(--base)/1.55 var(--font); white-space: pre-wrap; }
+pre.prompt { margin: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--round-big); background: var(--card); font: 400 var(--base)/1.55 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; }
+.field.file { min-height: min(24rem, 50dvh); }
+.pair { display: flex; gap: var(--s2); align-items: flex-end; }
+.pair > :first-child { flex: 1; min-width: 0; }
+.files { display: grid; gap: var(--s5); }
+.files .head2 { margin-bottom: var(--s2); }
+.files h3, .from { overflow-wrap: anywhere; }
+pre.diff { padding: var(--s3) 0; overflow: hidden; }
+.diff span { display: block; padding: 1px var(--s4); }
+.diff .new { background: var(--chosen); }
+.diff .old { background: var(--bad-bg); }
+.diff .gap { padding: var(--s1) var(--s4); color: var(--quiet); font-size: var(--small); }
 .try { display: flex; gap: var(--s2); margin-top: var(--s2); }
 .try select { flex: 1; min-width: 0; min-height: calc(var(--control) + .25rem); }
 
@@ -446,6 +457,7 @@ dialog.post { width: min(58rem, calc(100vw - 2rem)); padding: 0; overflow: hidde
       <li><a href="#drafts" data-icon="drafts" title="Drafts"><span class="word">Drafts</span><b class="num" data-count="drafts"></b></a></li>
       <li><a href="#history" data-icon="history" title="History"><span class="word">History</span></a></li>
       <li><a href="#prompt" data-icon="tune" title="Writing prompt"><span class="word">Writing prompt</span></a></li>
+      <li><a href="#skills" data-icon="book" title="Skills"><span class="word">Skills</span></a></li>
     </ul>
     <div class="tools">
       <button class="tool" type="button" data-do="theme"></button>
@@ -497,7 +509,7 @@ dialog.post { width: min(58rem, calc(100vw - 2rem)); padding: 0; overflow: hidde
 <script>
 "use strict";
 const MAX = 3000, HOOK = 140, HOOK_LINES = 3, LINKS_LAST = 40 * 60000, SEARCH_START = 90;
-const VIEWS = { topics: "Topics", drafts: "Drafts", history: "History", prompt: "Writing prompt" };
+const VIEWS = { topics: "Topics", drafts: "Drafts", history: "History", prompt: "Writing prompt", skills: "Skills" };
 const KINDS = { release: ["Release", "Releases"], news: ["News", "News"], how_to: ["How to", "How to"], research: ["Research", "Research"] };   // topic kind -> [label, filter]
 const LINKEDIN = "https://www.linkedin.com/feed/", BUFFER = "https://publish.buffer.com/";
 const $ = (id) => document.getElementById(id);
@@ -538,6 +550,7 @@ const ICONS = {   // drawn on a 20 by 20 grid
   copy: ["M8.5 7h6A1.5 1.5 0 0 1 16 8.500v6a1.5 1.5 0 0 1-1.500 1.500h-6A1.5 1.5 0 0 1 7 14.500v-6A1.5 1.5 0 0 1 8.500 7Z", "M4.500 13A1.5 1.5 0 0 1 4 12V5.500A1.5 1.5 0 0 1 5.500 4H12a1.5 1.5 0 0 1 1 .5"],
   tune: ["M3.500 6.500h7M14.500 6.500h2M3.500 13.500h2M9.500 13.500h7", "M12.500 4.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM7.500 11.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4Z"],
   cross: ["m5 5 10 10M15 5 5 15"],
+  book: ["M10 5.500C8.500 4.300 6.300 4 3.500 4v11c2.800 0 5 .3 6.500 1.500 1.500-1.200 3.700-1.500 6.500-1.500V4c-2.800 0-5 .3-6.500 1.500Z", "M10 5.500v11"],
   save: ["M10 3.500v9M6.300 9l3.700 3.700L13.700 9", "M4 16.500h12"],
 };
 function icon(name) {
@@ -601,7 +614,7 @@ function nextTheme() {
   setTheme({ auto: other, [other]: system, [system]: "auto" }[theme]);
 }
 
-const state = { topics: null, drafts: null, hold: null, settings: null, skew: 0, search: kept.read("search"), latest: undefined, prompt: null, olds: {}, queue: kept.read("queue") || [], kind: "", mine: "", older: false, failed: false };
+const state = { topics: null, drafts: null, hold: null, settings: null, skew: 0, search: kept.read("search"), latest: undefined, prompt: null, olds: {}, skills: null, texts: {}, fresh: {}, read: {}, queue: kept.read("queue") || [], kind: "", mine: "", older: false, failed: false };
 const ui = {};                            // item id -> {busy, error}
 const uiOf = (id) => (ui[id] ||= {});
 
@@ -699,6 +712,7 @@ const minutes = (item) => { const m = Math.floor(age(item) / 60); return m < 1 ?
 const until = (d) => (d.until && !isNaN(Date.parse(d.until)) ? clock(d.until) : "");
 const STEPS = {
   queued: () => "In line",
+  skills: (d) => "Given " + plural(d.skills || 0, "skill"),
   claude_starting: (d) => "Starting Claude" + (d.model ? ` (${d.model})` : ""),
   claude_reading: (d) => "Claude is reading: " + counted(d),
   claude_writing: () => "Claude is writing the post and slides",
@@ -796,11 +810,12 @@ addEventListener("resize", () => document.querySelectorAll("textarea.words").for
 /* --- Where we are: #view or #view/id --- */
 const view = () => { const name = location.hash.slice(1).split("/")[0]; return VIEWS[name] ? name : "topics"; };
 const wanted = () => location.hash.split("/")[1] || "";
-const entries = () => (view() === "topics" ? topicEntries() : view() === "drafts" ? draftEntries() : view() === "prompt" ? promptEntries() : historyEntries());
+const entries = () => (view() === "topics" ? topicEntries() : view() === "drafts" ? draftEntries() : view() === "prompt" ? promptEntries() : view() === "skills" ? skillEntries() : historyEntries());
 /* The open item. A wide window always shows one; a phone only when it was chosen. */
 function chosen(list = entries()) {
   const id = wanted();
   if (view() === "topics" && ["new", "search"].includes(id)) return { id };
+  if (view() === "skills" && id === NEW) return { id };
   const found = list.find((e) => e.id === id);
   if (found) return found;
   if (view() === "prompt" && state.prompt && /^v\d+$/.test(id)) return { id, item: { version: Number(id.slice(1)), gone: true } };   // from an old draft
@@ -888,6 +903,15 @@ function promptEntries() {
   ];
 }
 
+/* Skills: guides on how to write or choose. Strangers wrote some of them, so every text is only ever shown as text. */
+const NEW = "-new", MAIN = "SKILL.md";     // no skill can have a name like that
+const FOR = { both: "drafts and topics", draft: "drafts", topics: "topics" };
+const draftOf = (name) => typed["skill-" + name] || null;       // {title, description, when, for, files: [{path, text}], base: version}
+function skillEntries() {
+  const list = state.skills?.skills || [], on = list.filter((s) => s.on), most = state.skills?.limits.on;
+  return [...on.map((s) => [s, `Switched on, ${on.length} of at most ${most}`]), ...list.filter((s) => !s.on).map((s) => [s, "Switched off"])].map(([item, group]) => ({ id: item.name, item, group }));
+}
+
 /* --- List rows --- */
 const dot = (kind) => h("span", { class: "dot " + kind, "aria-hidden": "true" });
 const thumb = (d) => { const img = h("img", { class: "thumb", alt: "", loading: "lazy" }); img.addEventListener("error", () => img.remove()); img.src = d.cover_url; return img; };
@@ -927,11 +951,16 @@ function promptRow({ id, item }) {
     : [item.title, item.why, "off", "Can be read, not changed"];
   return h("li", { class: "item" }, h("a", { href: "#prompt/" + id, "data-focus": "row" }, title), h("p", { class: "line" }, line), h("p", { class: "meta" }, dot(mark), h("span", {}, label)));
 }
+function skillRow({ id, item: s }) {
+  return h("li", { class: "item" }, h("a", { href: "#skills/" + id, "data-focus": "row" }, s.title), h("p", { class: "line" }, s.description || s.when || "For " + FOR[s.for]),
+    h("p", { class: "meta" }, dot(draftOf(id) ? "warn" : s.on ? "" : "off"), h("span", {}, draftOf(id) ? "Not saved yet" : `For ${FOR[s.for]}${s.source_url ? ", from GitHub" : ""}`)));
+}
 const blank = (name, title, text, action) => h("div", { class: "blank" }, icon(name), h("h3", {}, title), h("p", {}, text), action);
 const EMPTY = {
   topics: () => state.mine ? (asked(state.mine) ? blank("search", "Searching for “" + state.mine + "”", "Stories appear here when the search is done, usually within a few minutes.") : blank("topics", "No stories from “" + state.mine + "”", "Nothing recent was found, or you have already decided on everything.", button("Search this now", () => ask(state.mine)))) : blank("topics", "No topics waiting", "New stories arrive every day. You can also search now, or write about an idea of your own.", h("a", { class: "btn", href: "#topics/new" }, icon("plus"), "Your own idea")),
   drafts: () => blank("drafts", "No drafts to check", "Choose a topic and its draft will appear here when it is written.", h("a", { class: "btn", href: "#topics" }, "See topics")),
   prompt: () => blank("tune", "Writing prompt", "Choose a part in the list."),
+  skills: () => blank("book", "No skills yet", "A skill is a guide on how to write posts or choose topics. Write one, or import one from GitHub.", h("a", { class: "btn", href: "#skills/" + NEW }, icon("plus"), "Add a skill")),
   history: () => blank("history", "Nothing here yet", "Drafts appear here once you have posted or rejected them."),
 };
 const emptySig = () => view() === "topics" && [state.mine, Boolean(state.mine) && asked(state.mine)];
@@ -980,22 +1009,23 @@ function renderKinds() {
   if (items.length) sync(row.firstChild, items);
 }
 function renderList(list, open) {
-  const here = view(), row = { topics: topicRow, drafts: draftRow, history: historyRow, prompt: promptRow }[here];
+  const here = view(), row = { topics: topicRow, drafts: draftRow, history: historyRow, prompt: promptRow, skills: skillRow }[here];
+  const extra = { prompt: loadPrompt, skills: loadSkills }[here];      // a view with data of its own
   sync($("list-bar"), [{ key: "title", sig: here, make: () => { const t = $("heading") || h("h1", { id: "heading", tabindex: "-1" }); t.textContent = VIEWS[here]; return t; } },
     ...(here === "topics" ? [
       { key: "search", sig: searching(), make: () => button([icon("search"), searching() ? "Searching" : "Search now"], () => ask(""), "", { title: "Searches all of My topics and the news sources", disabled: searching(), "data-focus": "search" }) },
       { key: "add", sig: 0, make: () => h("a", { class: "btn square", href: "#topics/new", title: "Write about your own idea", "aria-label": "Write about your own idea" }, icon("plus")) },
-    ] : [])]);
+    ] : here === "skills" ? [{ key: "add", sig: 0, make: () => h("a", { class: "btn", href: "#skills/" + NEW }, icon("plus"), "Add a skill") }] : [])]);
   const items = [];
-  if (!state.topics || (here === "prompt" && !state.prompt)) {
-    if (state.failed || (here === "prompt" && uiOf("prompt").error)) items.push({ key: "failed", sig: 0, make: () => h("li", {}, blank("warn", "Could not load your list", here === "prompt" ? uiOf("prompt").error : "Use “Try again” above.", here === "prompt" && button("Try again", loadPrompt))) });
+  if (!state.topics || (extra && !state[here])) {
+    if (state.failed || (extra && uiOf(here).error)) items.push({ key: "failed", sig: 0, make: () => h("li", {}, blank("warn", "Could not load your list", extra ? uiOf(here).error : "Use “Try again” above.", extra && button("Try again", extra))) });
     else for (let i = 0; i < 6; i++) items.push({ key: "bone" + i, sig: 0, make: () => h("li", {}, i === 0 && h("span", { class: "sr" }, "Loading"), bones("w9", "w7", "w3")) });
   } else {
     let group = "";
     for (const e of list) {
       if (e.group !== group) { group = e.group; const name = group; items.push({ key: "group-" + name, sig: 0, make: () => h("li", { class: "group" }, name) }); }
       const { cover_at, ...data } = e.item;
-      const live = here === "prompt" ? [Boolean(mineOf(e.id)), state.prompt.version, state.prompt.own, e.item.saved_at && dayName(e.item.saved_at)] : here === "drafts" && [e.state, e.state === "waiting" && waitText(e.item), ["writing", "rewriting"].includes(e.state) && minutes(e.item), Boolean(editOf(e.item)), e.state === "ready" && checkState(e.item)];
+      const live = here === "skills" ? Boolean(draftOf(e.id)) : here === "prompt" ? [Boolean(mineOf(e.id)), state.prompt.version, state.prompt.own, e.item.saved_at && dayName(e.item.saved_at)] : here === "drafts" && [e.state, e.state === "waiting" && waitText(e.item), ["writing", "rewriting"].includes(e.state) && minutes(e.item), Boolean(editOf(e.item)), e.state === "ready" && checkState(e.item)];
       items.push({ key: e.id, sig: [data, live, here === "topics" && uiOf(e.id)], make: () => row(e) });
     }
     if (!list.length) items.push({ key: "empty-" + here, sig: emptySig(), make: () => h("li", { class: "nothing" }, EMPTY[here]()) });
@@ -1063,7 +1093,7 @@ function searchPage() {
       s.finished_at && [h("dt", {}, "Finished"), h("dd", {}, when(s.finished_at))],
       h("dt", {}, "Done by"), h("dd", {}, s.by === "claude" ? "Claude" : "The free models"),
       s.query && [h("dt", {}, "Searched for"), h("dd", {}, h("strong", {}, s.query))],
-      s.ranked_by && [h("dt", {}, "Ranked by"), h("dd", {}, s.ranked_by === "popularity" ? "Popularity only, not by a model" : s.ranked_by)])),
+      s.ranked_by && [h("dt", {}, "Ranked by"), h("dd", {}, s.ranked_by === "popularity" ? "Popularity only, not by a model" : s.ranked_by)]), skillsGiven(s)),
     s.query ? h("p", { class: "quiet" }, "This was a search for your exact words, so your skip list did not count.")
       : h("section", {}, h("h3", {}, "Your lists at that time"),
       h("dl", { class: "pairs" }, h("dt", {}, "My topics"), h("dd", {}, (interests.always || interests.more || []).join(", ") || "None"), h("dt", {}, "Skip"), h("dd", {}, (interests.skip || []).join(", ") || "Nothing"))),
@@ -1093,7 +1123,7 @@ function howMade(d) {
       show(steps);
     } catch (error) { if (!(error instanceof Expired)) box.replaceChildren(h("p", { class: "wrong small" }, error.message)); }
   }
-  return h("section", {}, h("h3", {}, "How this was made"),
+  return h("section", {}, h("h3", {}, "How this was made"), skillsGiven(d),
     h("details", { open: unfolded.has("made" + d.id), ontoggle: (e) => { if (e.target.open) { unfolded.add("made" + d.id); fill(); } else unfolded.delete("made" + d.id); } }, h("summary", {}, "Show the steps"), box));
 }
 const promptText = (text) => h("pre", { class: "prompt" }, text);
@@ -1106,7 +1136,8 @@ function partPage({ id: part }) {
   const save = button(u.busy ? "Saving" : "Save", () => savePrompt(), "main", { "data-focus": "go", title: "Ctrl or Cmd + S" });
   const undo = button("Undo", () => put(saved), "", { "data-focus": "undo" });
   const reset = button("Reset to default", () => put(p.defaults[part]), "plain", { "data-focus": "reset" });
-  const hint = h("p", { class: "quiet" }), again = button("Write it again", () => tryPrompt(choice.value, one.value()), "", { "data-focus": "again" });
+  const hint = h("p", { class: "quiet" }), again = button("Write it again", () => tryAgain("prompt", choice.value, one.value()), "", { "data-focus": "again" });
+  const { choice, one, box } = tryBox(hint, again);
   const put = (text) => { area.value = text; changed(); area.focus({ preventScroll: true }); };
   const changed = () => { edit(area.value); refresh(); renderNow(); };
   function edit(text) { setTyped("prompt-" + part, text.trim() === saved.trim() ? null : { text, base: mineOf(part)?.base ?? saved }); }
@@ -1124,10 +1155,6 @@ function partPage({ id: part }) {
   area.addEventListener("input", changed);
   area.addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) savePrompt(); } });
   refresh();
-  const ready = (state.drafts || []).filter((d) => d.status === "ready"), one = writerChoice("try");
-  const choice = h("select", { class: "field", id: "try-draft", "data-focus": "try" }, ready.map((d) => h("option", { value: d.id }, d.topic_title)));
-  if (ready.some((d) => d.id === typed["try-draft"])) choice.value = typed["try-draft"];
-  choice.addEventListener("change", () => setTyped("try-draft", choice.value));
   return page(name, [heading(name), h("div", { class: "acts row" }, reset, undo, save)],
     h("div", { class: "read wide" },
       conflict && note("warn", "warn", "This part changed somewhere else", h("p", {}, "It was saved in another tab or on another device while you were editing."),
@@ -1137,10 +1164,18 @@ function partPage({ id: part }) {
       h("p", { class: "quiet" }, "Nothing written here counts as proof. A fact about you, such as something you tested, belongs in “Your angle” of a topic. If you ask for posts without quotes, most drafts will fail the fact check."),
       part === "voice" && h("p", { class: "quiet" }, "The best thing you can add here is a few posts that you wrote yourself, at the end under “Samples”."),
       h("div", {}, area, count),
-      h("section", {}, h("h3", {}, "Try it"),
-        ready.length ? [hint,
-          h("div", { class: "try" }, h("label", { class: "sr", for: "try-draft" }, "Draft"), choice, again), one.node]
-          : h("p", { class: "quiet" }, "There is no finished draft to try it on right now."))));
+      box));
+}
+/* Writes a finished draft again, with the prompt and the skills as they are now. */
+function tryBox(hint, again) {
+  const ready = (state.drafts || []).filter((d) => d.status === "ready"), one = writerChoice("try");
+  const choice = h("select", { class: "field", id: "try-draft", "data-focus": "try" }, ready.map((d) => h("option", { value: d.id }, d.topic_title)));
+  if (ready.some((d) => d.id === typed["try-draft"])) choice.value = typed["try-draft"];
+  choice.addEventListener("change", () => setTyped("try-draft", choice.value));
+  const box = h("section", {}, h("h3", {}, "Try it"),
+    ready.length ? [hint, h("div", { class: "try" }, h("label", { class: "sr", for: "try-draft" }, "Draft"), choice, again), one.node]
+      : h("p", { class: "quiet" }, "There is no finished draft to try it on right now."));
+  return { choice, one, box };
 }
 const lockedPage = ({ item }) => page(item.title, [heading(item.title)], h("div", { class: "read wide" }, note("", "ask", "This part is fixed", h("p", {}, item.why)), promptText(item.text)));
 function versionPage({ id, item }) {
@@ -1154,6 +1189,167 @@ function versionPage({ id, item }) {
     old ? Object.keys(PARTS).map((part) => h("section", {}, h("div", { class: "head2" }, h("h3", {}, PARTS[part][0], h("span", { class: "quiet small" }, old.own.includes(part) ? "" : "  default,", old.parts[part] === p.parts[part] ? "  same as now" : "  different from now")),
         old.parts[part] !== p.parts[part] && h("button", { type: "button", class: "link", "aria-label": "Use this text: " + PARTS[part][0], onclick: () => { setTyped("prompt-" + part, { text: old.parts[part], base: p.parts[part] }); location.hash = "#prompt/" + part; } }, "Use this text")),
       h("details", {}, h("summary", {}, "Show the text"), promptText(old.parts[part])))) : !u.error && bones("w5", "w9", "w7", "tall")));
+}
+/* The skill in the editor: a new one, or changes of a saved one. */
+function skillForm(name) {
+  const fresh = name === NEW, saved = fresh ? null : state.texts[name], u = uiOf("skill-" + name), limits = state.skills.limits;
+  const mine = draftOf(name) || { title: "", description: "", when: "", for: "both", files: [{ path: MAIN, text: "" }], base: 0 };
+  const conflict = !fresh && mine.base !== saved.version;
+  const keep = () => { setTyped("skill-" + name, mine); refresh(); renderNow(); };
+  const redraw = () => { keep(); u.shape = (u.shape || 0) + 1; render(); };     // other fields than before
+  const save = button(u.busy ? "Saving" : "Save", () => saveSkill(name), "main", { "data-focus": "go", title: "Ctrl or Cmd + S" }), count = h("p", { class: "count num" });
+  const field = (key, label, what, most, optional) => {
+    const input = h("input", { type: "text", id: "skill-" + key, maxlength: most, placeholder: what, disabled: u.busy, "data-focus": key });
+    input.value = mine[key];
+    input.addEventListener("input", () => { mine[key] = input.value; keep(); });
+    return h("div", {}, h("label", { class: "name", for: input.id }, label, optional && h("span", { class: "quiet" }, " (optional)")), input);
+  };
+  const purpose = h("select", { class: "field one", id: "skill-for", disabled: u.busy, "data-focus": "for" }, Object.keys(FOR).map((f) => h("option", { value: f }, { both: "Drafts and topics", draft: "Drafts", topics: "Topics" }[f])));
+  purpose.value = mine.for;
+  purpose.addEventListener("change", () => { mine.for = purpose.value; keep(); });
+  function refresh() {
+    const size = mine.files.reduce((sum, f) => sum + bytes(f.text), 0), over = size > limits.bytes, paths = mine.files.map((f) => f.path.trim().toLowerCase());
+    const main = mine.files.find((f) => f.path.trim() === MAIN), wrong = over ? "Shorten it." : !main?.text.trim() ? `${MAIN} is empty or missing.` : new Set(paths).size < paths.length ? "Two files have the same name." : "";
+    count.textContent = `${kb(size)} of ${limits.bytes / 1000} KB. ` + wrong;
+    count.classList.toggle("over", over);
+    save.disabled = u.busy || conflict || Boolean(wrong) || !mine.title.trim();
+  }
+  function file(f, i) {
+    const path = h("input", { type: "text", id: "skill-path-" + i, maxlength: 120, disabled: u.busy, "data-focus": "path" + i, autocapitalize: "off", spellcheck: "false" });
+    const area = h("textarea", { class: "field prompt file", id: "skill-file-" + i, disabled: u.busy, "data-focus": "file" + i, "aria-label": "Text of " + (f.path || "the new file"), placeholder: f.path === MAIN ? "What should Claude and the free models do, and how?" : "" });
+    path.value = f.path; area.value = f.text;
+    path.addEventListener("input", () => { f.path = path.value; keep(); });
+    area.addEventListener("input", () => { f.text = area.value; keep(); });
+    return h("div", { class: "form" }, f.path === MAIN ? h("label", { class: "name", for: area.id }, MAIN, h("span", { class: "quiet" }, ", the main text"))
+      : h("div", { class: "pair" }, h("div", {}, h("label", { class: "name", for: path.id }, "File name"), path), button("Remove", () => { mine.files.splice(i, 1); redraw(); }, "", { disabled: u.busy, "aria-label": "Remove " + (f.path || "this file") })), area);
+  }
+  const pickFiles = h("input", { type: "file", accept: ".md,.txt", multiple: true, hidden: true, "aria-label": "Files to upload" });
+  pickFiles.addEventListener("change", async () => {
+    const given = [...pickFiles.files], good = given.filter((f) => /\.(md|txt)$/i.test(f.name) && f.size <= limits.bytes);
+    u.error = good.length < given.length ? `Only .md and .txt files of at most ${limits.bytes / 1000} KB can be used.` : "";
+    const main = mine.files.find((f) => f.path === MAIN), alone = good.length === 1 && !main?.text.trim();
+    for (const f of good) {
+      const text = await f.text(), path = alone ? MAIN : f.name, old = mine.files.find((x) => x.path === path);
+      if (old) old.text = text; else mine.files.push({ path, text });
+      if (path !== MAIN) continue;
+      const head = /^\ufeff?---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1] || "", said = (key) => (new RegExp(`^${key}:[ \\t]*([^>|\\s].*)$`, "m").exec(head)?.[1] || "").replace(/^(["'])(.*)\1$/, "$2").trim();
+      const called = (said("name") || (/^skill\.md$/i.test(f.name) ? "" : f.name.replace(/\.\w+$/, ""))).replace(/[-_]+/g, " ");
+      mine.title ||= (called.slice(0, 1).toUpperCase() + called.slice(1)).slice(0, 80);
+      mine.description ||= said("description").slice(0, 1000);
+    }
+    redraw();
+  });
+  const upload = [button("Upload .md files", () => pickFiles.click(), "", { disabled: u.busy, "data-focus": "upload" }), pickFiles];
+  const cancel = () => { setTyped("skill-" + name, null); u.error = ""; u.shape = (u.shape || 0) + 1; if (fresh) location.hash = "#skills"; render(); };
+  refresh();
+  const form = h("form", { class: "form", onsubmit: (e) => { e.preventDefault(); if (!save.disabled) saveSkill(name); }, onkeydown: (e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!save.disabled) saveSkill(name); } } },
+    field("title", "Name", "For example: Plain words", 80), field("description", "What it does", "One sentence", 1000, true), field("when", "When to use it", "For example: for posts about research", 500, true),
+    h("div", {}, h("label", { class: "name", for: "skill-for" }, "Used for"), purpose),
+    h("div", { class: "files" }, mine.files.map(file)),
+    count,
+    h("div", { class: "row" }, button([icon("plus"), "Add a file"], () => { mine.files.push({ path: "", text: "" }); redraw(); }, "", { disabled: u.busy || mine.files.length >= limits.files, "data-focus": "add" }),
+      !fresh && upload));
+  const url = remember("skill-url", h("input", { type: "url", id: "skill-url", maxlength: 500, inputmode: "url", placeholder: "https://github.com/owner/repository/tree/main/skill", "data-focus": "url", disabled: u.busy }));
+  const top = [heading(fresh ? "Add a skill" : saved.title), h("div", { class: "acts row" }, button("Cancel", cancel, "", { disabled: u.busy, "data-focus": "cancel" }), save)];
+  return page(fresh ? "Add a skill" : saved.title, top, h("div", { class: "read wide" },
+    conflict && note("warn", "warn", "This skill changed somewhere else", h("p", {}, "It was saved in another tab or on another device while you were editing."),
+      h("div", { class: "row" }, button("Keep my text", () => { mine.base = saved.version; redraw(); }), button("Use the newer text", cancel))),
+    errorLine(u),
+    fresh && h("section", {}, h("h3", {}, "Import from GitHub"), h("p", { class: "quiet" }, "The address of a public folder with a SKILL.md. An imported skill is off until you have read it."),
+      h("form", { class: "try", onsubmit: (e) => { e.preventDefault(); importSkill(); } }, h("label", { class: "sr", for: "skill-url" }, "Address on GitHub"), url, h("button", { class: "btn", type: "submit", disabled: u.busy, "data-focus": "import" }, u.busy ? "Working" : "Import"))),
+    fresh && h("section", {}, h("h3", {}, "Or write, paste or upload one"), h("div", { class: "row" }, upload)),
+    form,
+    h("p", { class: "quiet small" }, "A skill is a wish about how to write or choose. The fixed rules win over it, and nothing in it counts as proof.")));
+}
+/* The lines that differ, with two lines around them. Long texts that differ everywhere are shown one after the other. */
+function difference(before, after) {
+  const a = before === undefined ? [] : before.split("\n"), b = after === undefined ? [] : after.split("\n");
+  let from = 0, end = 0;
+  while (from < a.length && from < b.length && a[from] === b[from]) from++;
+  while (end < a.length - from && end < b.length - from && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  const x = a.slice(from, a.length - end), y = b.slice(from, b.length - end), rows = a.slice(0, from).map((t) => ["", t]);
+  if (x.length * y.length > 4e6) rows.push(...x.map((t) => ["old", t]), ...y.map((t) => ["new", t]));
+  else {
+    const same = Array.from({ length: x.length + 1 }, () => new Uint16Array(y.length + 1));
+    for (let i = x.length - 1; i >= 0; i--) for (let j = y.length - 1; j >= 0; j--) same[i][j] = x[i] === y[j] ? same[i + 1][j + 1] + 1 : Math.max(same[i + 1][j], same[i][j + 1]);
+    for (let i = 0, j = 0; i < x.length || j < y.length;) {
+      if (i < x.length && j < y.length && x[i] === y[j]) { rows.push(["", x[i]]); i++; j++; }
+      else if (j >= y.length || (i < x.length && same[i + 1][j] >= same[i][j + 1])) rows.push(["old", x[i++]]);
+      else rows.push(["new", y[j++]]);
+    }
+  }
+  rows.push(...a.slice(a.length - end).map((t) => ["", t]));
+  const near = rows.map((_, i) => rows.slice(Math.max(0, i - 2), i + 3).some(([kind]) => kind)), out = [];
+  let hidden = 0;
+  const gap = () => { if (hidden) out.push(h("span", { class: "gap" }, plural(hidden, "line") + " without a change")); hidden = 0; };
+  rows.forEach(([kind, text], i) => { if (near[i]) { gap(); out.push(h("span", { class: kind }, kind === "new" ? "+ " : kind === "old" ? "\u2212 " : "  ", kind && h("span", { class: "sr" }, kind === "new" ? "added: " : "removed: "), text)); } else hidden++; });
+  gap();
+  return h("pre", { class: "prompt diff" }, out);
+}
+const hiddenNote = (n) => n > 0 && note("warn", "warn", "Hidden characters were taken out", h("p", {}, `The text had ${plural(n, "character")} that nobody can see. Look at it with care: they can carry instructions for a model.`));
+const skippedNote = (skipped) => {
+  const scripts = skipped.some((f) => f.why === "is a script");
+  return skipped.length > 0 && note("warn", "warn", scripts ? "This skill needs scripts, which cannot run here" : "Some files were left out",
+    h("p", {}, scripts ? "It may work only in part. The scripts were not imported." : "Only text files are imported, and only as many as fit."),
+    h("details", {}, h("summary", {}, plural(skipped.length, "file") + " left out"), h("ul", { class: "log" }, skipped.map((f) => h("li", {}, h("span", { class: "from" }, f.path), h("span", { class: "side-note" }, f.why))))));
+};
+function skillPage({ id, item }) {
+  const s = state.texts[id], u = uiOf("skill-" + id), found = state.fresh[id];
+  if (!s || s.version !== item.version) {
+    if (!u.busy && !u.error) queueMicrotask(() => loadSkill(id));
+    return page(item.title, [heading(item.title)], h("div", { class: "read wide" }, errorLine(u), u.error ? h("div", {}, button("Try again", () => loadSkill(id))) : bones("w5", "w9", "w7", "tall")));
+  }
+  if (draftOf(id)) return skillForm(id);
+  const foreign = Boolean(s.source_url), seenKey = id + s.version, hold = h("p", { class: "quiet small", role: "status" });
+  const flip = button(s.on ? "Switch off" : "Switch on", () => switchSkill(s), s.on ? "" : "main", { "data-focus": "go" });
+  const refresh = () => { const wait = foreign && !s.on && !state.read[seenKey]; flip.disabled = u.busy || wait; hold.textContent = wait ? "Read it to the end first. Then you can switch it on." : ""; };
+  const end = h("div", { "aria-hidden": "true" });
+  if (foreign && !s.on && !state.read[seenKey]) new IntersectionObserver((seen, watch) => { if (!seen.some((x) => x.isIntersecting)) return; watch.disconnect(); state.read[seenKey] = true; refresh(); }).observe(end);
+  refresh();
+  const edit = (skill) => { setTyped("skill-" + id, { title: skill.title, description: skill.description, when: skill.when, for: skill.for, files: Object.entries(skill.files).sort(([a], [b]) => (b === MAIN) - (a === MAIN)).map(([path, text]) => ({ path, text })), base: s.version }); u.error = ""; render(); };
+  const free = ["draft", "topics"].map((job) => [FOR[job], state.skills.left_out[job][id] || []]).filter(([, left]) => left.length), hint = h("p", { class: "quiet" }, "Write a finished draft again with all skills that are switched on. The new version replaces its text and slides.");
+  const again = button("Write it again", () => tryAgain("skill-" + id, choice.value, one.value()), "", { "data-focus": "again", disabled: u.busy }), { choice, one, box } = tryBox(hint, again);
+  const paths = Object.keys(s.files).sort((a, b) => (b === MAIN) - (a === MAIN));
+  const names = found ? [...new Set([...paths, ...Object.keys(found.files)])].filter((path) => s.files[path] !== found.files[path]) : [];
+  return page(s.title, [heading(s.title), h("div", { class: "acts row" }, button("Delete", () => askDeleteSkill(s), "plain", { disabled: u.busy, "data-focus": "delete" }), button("Edit", () => edit(s), "", { disabled: u.busy, "data-focus": "edit" }), flip)],
+    h("div", { class: "read wide" },
+      errorLine(u),
+      found && h("section", { class: "files" }, h("div", {}, h("h3", {}, "There is a new version on GitHub"), h("p", { class: "quiet" }, "This is the whole difference. The current version stays in use until you say yes.")),
+        names.map((path) => h("div", {}, h("div", { class: "head2" }, h("h3", {}, path), h("span", { class: "quiet small" }, s.files[path] === undefined ? "New file" : found.files[path] === undefined ? "Removed" : "Changed")), difference(s.files[path], found.files[path]))),
+        s.edited && h("p", { class: "wrong" }, "You changed this skill yourself. The new version replaces your changes; they stay under “Versions”."),
+        hiddenNote(found.hidden), skippedNote(found.skipped),
+        h("div", { class: "row" }, button("Keep the current one", () => { delete state.fresh[id]; render(); }, "", { disabled: u.busy }), button("Use the new version", () => updateSkill(s), "main", { disabled: u.busy, "data-focus": "update" }))),
+      foreign && !s.on && note("", "ask", "Somebody else wrote this", h("p", {}, "Read all of it before you switch it on. It can change how posts are written and which topics are chosen. It cannot change the fixed rules, run anything, approve or post."), hold),
+      hiddenNote(s.hidden),
+      skippedNote(s.skipped),
+      s.on && free.length > 0 && note("", "ask", "Too long for the free models", h("p", {}, `They get at most ${state.skills.limits.free_bytes / 1000} KB of all skills together. Claude gets everything.`),
+        free.map(([job, left]) => h("p", {}, left.includes(MAIN) ? [h("strong", {}, `For ${job} they do not get this skill at all`), `, because its ${MAIN} does not fit.`] : `Left out for ${job}: ${left.join(", ")}.`))),
+      h("dl", { class: "pairs" }, s.description && [h("dt", {}, "What it does"), h("dd", {}, s.description)], s.when && [h("dt", {}, "When"), h("dd", {}, s.when)],
+        h("dt", {}, "Used for"), h("dd", {}, FOR[s.for][0].toUpperCase() + FOR[s.for].slice(1)), h("dt", {}, "Version"), h("dd", {}, `${s.version}, ${when(s.saved_at)}${s.edited ? ", changed by you" : ""}`),
+        foreign && [h("dt", {}, "From"), h("dd", { class: "from" }, link(s.pinned_url, s.source_url.replace("https://", "")), h("span", { class: "quiet small" }, ` commit ${s.source_commit.slice(0, 7)}`))]),
+      foreign && !found && h("div", {}, button(u.busy ? "Working" : "Check for a new version", () => checkSkillVersion(id), "", { disabled: u.busy, "data-focus": "check" })),
+      h("section", { class: "files" }, paths.map((path) => h("div", {}, h("div", { class: "head2" }, h("h3", {}, path), h("span", { class: "quiet small num" }, kb(bytes(s.files[path])))), promptText(s.files[path]))), end),
+      s.on && s.for !== "topics" && box,
+      s.versions.length > 1 && h("section", {}, h("h3", {}, "Versions"), s.versions.filter((v) => v.version !== s.version).map((v) => {
+        const inside = h("div", {}, h("p", { class: "quiet small" }, "Loading ..."));
+        return h("details", { ontoggle: async (e) => {
+          if (!e.target.open || inside.dataset.done) return;
+          try {
+            const { skill } = await api("GET", skillPath(id, "/versions/" + v.version));
+            inside.dataset.done = "1";
+            inside.replaceChildren(h("div", { class: "files" }, h("div", {}, button("Put this text into the editor", () => edit(skill))), Object.keys(skill.files).map((path) => h("div", {}, h("h4", {}, path), difference(skill.files[path], s.files[path])))));
+          } catch (error) { if (!(error instanceof Expired)) inside.replaceChildren(h("p", { class: "wrong small" }, error.message)); }
+        } }, h("summary", {}, `Version ${v.version}, ${when(v.saved_at)}: what changed since then`), inside);
+      }))));
+}
+/* The skills that a draft or a search was given. Nothing for those from before there were skills. */
+function skillsGiven(item) {
+  const all = item.skills || [], without = (s) => (s.left_out || []).includes(MAIN);      // without its main text, nothing of it was given
+  const list = all.filter((s) => !without(s)), none = all.filter(without), left = list.flatMap((s) => (s.left_out || []).map((path) => `${s.title}: ${path}`));
+  const names = (some) => some.map((s, i) => [i > 0 && ", ", h("a", { class: "link", href: "#skills/" + s.name }, s.title), ` (version ${s.version})`]);
+  return all.length > 0 && h("div", {}, list.length > 0 && h("p", { class: "small" }, "Skills given: ", names(list), "."),
+    none.length > 0 && h("p", { class: "small" }, "Not given, because too long for the free models: ", names(none), "."),
+    left.length > 0 && h("p", { class: "quiet small" }, "Left out, because it was too long for the free models: ", left.join(", "), "."));
 }
 /* What was really searched and opened for a draft, as recorded while it was made. */
 const unfolded = new Set();
@@ -1516,9 +1712,14 @@ function historyPage({ item: d }) {
 function renderDetail(open) {
   const here = view(), items = [];
   const add = (sig, make) => items.push({ key: open.id, sig, make });
-  if (here === "prompt" && state.topics && !state.prompt) items.push({ key: "bones", sig: here, make: () => h("div", { class: "read", "aria-hidden": "true" }, bones("w7", "w9", "w5", "tall")) });
+  if (["prompt", "skills"].includes(here) && state.topics && !state[here]) items.push({ key: "bones", sig: here, make: () => h("div", { class: "read", "aria-hidden": "true" }, bones("w7", "w9", "w5", "tall")) });
   else if (!state.topics) { if (!state.failed) items.push({ key: "bones", sig: here, make: () => h("div", { class: here === "topics" ? "read" : "work", "aria-hidden": "true" }, bones("w7", "w9", "w5", "tall")) }); }
   else if (!open) items.push({ key: "nothing-" + here, sig: emptySig(), make: EMPTY[here] });
+  else if (here === "skills") {
+    const id = open.id, u = uiOf("skill-" + id), ready = (state.drafts || []).filter((d) => d.status === "ready").map((d) => [d.id, d.topic_title]);
+    if (id === NEW) add([u, state.skills.limits], () => skillForm(NEW));
+    else add([open.item, u, Boolean(draftOf(id)), state.texts[id]?.version, state.fresh[id]?.commit, state.skills.left_out, ready, state.settings?.writer, state.settings?.claude], () => skillPage(open));
+  }
   else if (open.id === "new") add([uiOf("new"), state.settings?.writer, state.settings?.claude], newTopicPage);
   else if (open.id === "search") add([state.latest, state.latest && dayName(state.latest.started_at)], searchPage);
   else {
@@ -1627,12 +1828,73 @@ const savePrompt = () => act("prompt", async () => {
   catch (error) { if (!(error instanceof Conflict)) throw error; state.prompt = await api("GET", "/api/prompt"); await send(); }
   toast("Saved. It counts from the next draft on.");
 });
-async function tryPrompt(id, writer) {
-  const d = latest({ id });
+async function tryAgain(from, id, writer) {
+  const d = latest({ id }), u = uiOf(from), wish = (state.prompt || state.skills).try_it;
   if (!d) return;
-  if (editOf(d)) { uiOf("prompt").error = "This draft has unsaved edits. Save or undo them first."; render(); return; }
-  if (await startRedraft(d, state.prompt.try_it, writer)) location.hash = "#drafts/" + id;
-  else { uiOf("prompt").error = uiOf(id).error; render(); }
+  if (editOf(d)) { u.error = "This draft has unsaved edits. Save or undo them first."; render(); return; }
+  if (await startRedraft(d, wish, writer)) location.hash = "#drafts/" + id;
+  else { u.error = uiOf(id).error; render(); }
+}
+
+/* --- Skills --- */
+const skillPath = (name, end = "") => "/api/skills/" + encodeURIComponent(name) + end;
+const loadSkills = () => act("skills", async () => { state.skills = await api("GET", "/api/skills"); });
+const loadSkill = (name) => act("skill-" + name, async () => { state.texts[name] = (await api("GET", skillPath(name))).skill; });
+/* One change of a skill. Afterwards the list is read again, because the limits and what fits belong to all of them. */
+const changeSkill = (name, work) => act("skill-" + name, async () => {
+  try {
+    const { skill } = await work();
+    if (skill) state.texts[skill.name] = skill;
+  } catch (error) { if (error instanceof Conflict && name !== NEW) state.texts[name] = (await api("GET", skillPath(name)).catch(() => ({}))).skill; throw error; }
+  finally { state.skills = await api("GET", "/api/skills").catch(() => state.skills); }
+});
+const switchSkill = (s) => changeSkill(s.name, async () => {
+  const done = await api("POST", skillPath(s.name, "/switch"), { on: !s.on, version: s.version });
+  toast(s.on ? "Switched off." : "Switched on. It counts from the next draft or search on.");
+  return done;
+});
+const bytes = (text) => new TextEncoder().encode(text).length;
+const kb = (n) => (n < 100 ? "0.1" : (n / 1000).toFixed(n < 10000 ? 1 : 0)) + " KB";
+const shortName = (text) => text.normalize("NFKD").replace(/[^\x20-\x7e]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 40).replace(/-+$/, "") || "skill";
+async function saveSkill(name) {
+  const mine = draftOf(name), fresh = name === NEW, target = fresh ? shortName(mine.title) : name;
+  const done = await changeSkill(name, () => api("PUT", skillPath(target), {
+    title: mine.title, description: mine.description, when: mine.when, for: mine.for, version: fresh ? 0 : mine.base,
+    files: Object.fromEntries(mine.files.map((f) => [f.path.trim(), f.text])) }));
+  if (!done) return;
+  setTyped("skill-" + name, null);
+  toast(state.texts[target].on ? "Saved. It counts from the next draft or search on." : "Saved. It is still switched off.");
+  if (fresh) location.hash = "#skills/" + target; else render();
+}
+async function importSkill() {
+  const before = new Set((state.skills?.skills || []).map((s) => s.name)), url = (typed["skill-url"] || "").trim();
+  if (!url || !(await changeSkill(NEW, () => api("POST", "/api/skills/import", { url })))) return;
+  setTyped("skill-url", "");
+  const added = (state.skills?.skills || []).find((s) => !before.has(s.name));
+  toast("Imported. Read it before you switch it on.");
+  location.hash = "#skills/" + (added ? added.name : "");
+}
+async function checkSkillVersion(name) {
+  await act("skill-" + name, async () => {
+    const found = await api("POST", skillPath(name, "/check"), {});
+    if (found.newer) state.fresh[name] = found; else { delete state.fresh[name]; toast("There is no newer version on GitHub."); }
+  });
+  if (state.fresh[name] && wanted() === name) $("detail").querySelector(".scroll").scrollTop = 0;     // the difference is at the top
+}
+const updateSkill = (s) => changeSkill(s.name, async () => {
+  const done = await api("POST", skillPath(s.name, "/update"), { version: s.version, commit: state.fresh[s.name].commit });
+  delete state.fresh[s.name];
+  state.read[s.name + done.skill.version] = true;      // the difference was read just now
+  toast("The new version is saved.");
+  return done;
+});
+function askDeleteSkill(s) {
+  const keep = button("Keep it", () => sheet.close());
+  openDialog("", [h("div", { class: "form" }, title("Delete this skill?"), h("p", { class: "quiet" }, `“${s.title}” and all its versions are deleted. This cannot be undone. Finished drafts stay as they are.`),
+    h("div", { class: "row" }, keep, button("Delete skill", async () => {
+      sheet.close();
+      if (await changeSkill(s.name, () => api("POST", skillPath(s.name, "/delete"), { version: s.version }))) { delete state.texts[s.name]; delete state.fresh[s.name]; setTyped("skill-" + s.name, null); toast("Deleted."); location.hash = "#skills"; render(); }
+    }, "danger")))], keep);
 }
 
 /* --- My topics: searched one by one and used for ranking. Each change is saved at once. --- */
@@ -1892,7 +2154,8 @@ function askMenu() {
   const choice = (name) => button([icon(name), THEMES[name]], () => { setTheme(name); sheet.close(); }, theme === name ? "main" : "", { "aria-pressed": String(theme === name) });
   const close = button("Close", () => sheet.close());
   openDialog("", [h("div", { class: "form" }, title("More"), h("div", {}, h("p", { class: "quiet small" }, "Theme"), h("div", { class: "row" }, Object.keys(THEMES).map(choice))),
-    h("div", { class: "row" }, h("a", { class: "btn", href: "#prompt", onclick: () => sheet.close() }, icon("tune"), "Writing prompt"), button([icon("leave"), "Sign out"], logout), close))], close);
+    h("div", { class: "row" }, h("a", { class: "btn", href: "#prompt", onclick: () => sheet.close() }, icon("tune"), "Writing prompt"), h("a", { class: "btn", href: "#skills", onclick: () => sheet.close() }, icon("book"), "Skills")),
+    h("div", { class: "row" }, button([icon("leave"), "Sign out"], logout), close))], close);
 }
 
 /* --- Frame --- */
@@ -1918,6 +2181,7 @@ addEventListener("hashchange", () => {
   render();
   if (wanted() === "search") load();
   if (view() === "prompt" && (oldView !== "prompt" || !state.prompt)) loadPrompt();
+  if (view() === "skills" && (oldView !== "skills" || !state.skills)) loadSkills();
   const detailTitle = $("detail").querySelector("h2");
   if ((oldView || "topics") !== view()) { $("list-scroll").scrollTop = 0; if (!wanted()) $("heading").focus({ preventScroll: true }); }
   if (wanted() === "new") $("new-title")?.focus();
@@ -1981,6 +2245,7 @@ function start() {
   render();
   load();
   if (view() === "prompt") loadPrompt();
+  if (view() === "skills") loadSkills();
 }
 for (const name of ["always", "skip"]) {
   const field = remember(name + "-new", $(name + "-new"));

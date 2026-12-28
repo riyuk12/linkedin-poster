@@ -351,7 +351,8 @@ def main(path):
         report["research"] = {"queries": [], "pages": []}
     if job.get("result_file"):  # scripts/check_agent.py has no API to answer to
         result, init = seen.get("result") or {}, seen.get("init") or {}
-        report["seen"] = {"tools": init.get("tools"), "denied": result.get("permission_denials"),
+        report["seen"] = {"tools": init.get("tools"), "skills": init.get("skills"),
+                          "commands": init.get("slash_commands"), "denied": result.get("permission_denials"),
                           "turns": result.get("num_turns")}
         with open(job["result_file"], "w", encoding="utf-8") as file:
             json.dump(report, file)

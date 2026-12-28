@@ -29,6 +29,7 @@ You need Gemini or OpenRouter; having both is better. Without Tavily many topics
 - It prints an address and a passphrase. Open the address in your browser and sign in.
 - **My topics** at the top is what gets searched. Add one and it is searched at once; **Search now** looks for all of them and reads the news sources. There is no daily search here.
 - **Writing prompt** shows what tells the writer how to write. You can change it there; it counts from the next draft on, without a restart.
+- **Skills** are guides on how to write posts or choose topics. Write one, upload `.md` files, or import a public folder from GitHub. An imported skill was written by somebody else: it stays off until you have read it to the end. Only text is used; scripts in a skill never run. The import asks GitHub without a login, which allows about 20 imports an hour.
 - **What was searched** shows what the last search read, found and picked.
 - Keep the Terminal window open while it works. **Ctrl+C** stops everything.
 
